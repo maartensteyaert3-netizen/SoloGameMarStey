@@ -257,6 +257,62 @@ function drawVWall(c, w, h, style) {
   c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x0 + ww - 3, 0, 3, 52);
   c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x0, 0, 2, 52);
 }
+// Player-built walls connect to their neighbours. mask bits: 1 = north, 2 = east, 4 = south, 8 = west.
+// The texture is 64 x 124 with its bottom on the tile's bottom edge; the wall is 22 wide and 60 tall.
+export function wallTex(scene, style, mask) {
+  const key = `wallm_${style}_${mask}`;
+  if (scene.textures.exists(key)) return key;
+  const S = WALL_STYLES[style]; const HT = 60, A = 21, B = 43;
+  seed = 500 + mask * 7 + style.length;
+  makeTex(scene, key, 64, 124, c => {
+    const piece = (x1, x2, g1, g2, face) => {
+      // cap (top surface) sits HT above the ground footprint, which maps to texture y = g
+      c.fillStyle = S[0]; c.fillRect(x1, g1, x2 - x1, g2 - g1);
+      if (style === 'wood') { c.fillStyle = shade(S[0], 12); for (let x = x1 + 2; x < x2 - 2; x += 7) c.fillRect(x, g1 + 1, 4, g2 - g1 - 2); }
+      speckle(c, x1, g1, x2 - x1, g2 - g1, (x2 - x1) * (g2 - g1) / 40, [shade(S[0], -14), shade(S[0], 12)]);
+      if (!face) return;
+      const y0 = g2, y1 = g2 + HT;
+      c.fillStyle = shade(S[0], -26); c.fillRect(x1, y0 - 2, x2 - x1, 2);
+      c.fillStyle = S[1]; c.fillRect(x1, y0, x2 - x1, HT);
+      if (style === 'wood') { c.fillStyle = S[2]; for (let y = y0 + 10; y < y1; y += 10) c.fillRect(x1, y, x2 - x1, 2); c.fillStyle = shade(S[1], 14); for (let y = y0 + 3; y < y1; y += 10) c.fillRect(x1, y, x2 - x1, 2); }
+      else { c.strokeStyle = S[2]; c.lineWidth = 1.2; for (let y = y0, r = 0; y < y1; y += 14, r++) for (let x = (r % 2) * 10 - 20; x < 64; x += 20) { const lx = Math.max(x, x1), rx = Math.min(x + 19, x2); if (rx > lx) c.strokeRect(lx + 0.5, y + 0.5, rx - lx, Math.min(13, y1 - y - 1)); } }
+      c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x1, y1 - 6, x2 - x1, 6);
+    };
+    if (mask & 1) piece(A, B, 0, A, false);
+    if (mask & 8) piece(0, A, A, B, true);
+    if (mask & 2) piece(B, 64, A, B, true);
+    piece(A, B, A, B, !(mask & 4));
+    if (mask & 4) piece(A, B, B, 64, true);
+    // soft side shading on vertical runs
+    if (mask & 5) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(B - 2, (mask & 1) ? 0 : A, 2, ((mask & 4) ? 64 : B) - ((mask & 1) ? 0 : A)); }
+  });
+  return key;
+}
+// Doors sit in a wall line. dir 'h' = in a left-right wall, 'v' = in an up-down wall.
+export function doorTex(scene, dir, open) {
+  const key = `door_${dir}_${open ? 1 : 0}`;
+  if (scene.textures.exists(key)) return key;
+  const S = WALL_STYLES.wood; const HT = 60, A = 21, B = 43;
+  makeTex(scene, key, 64, 124, c => {
+    const post = (x1, x2, g1, g2) => { c.fillStyle = S[0]; c.fillRect(x1, g1, x2 - x1, g2 - g1); c.fillStyle = S[1]; c.fillRect(x1, g2, x2 - x1, HT); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x1, g2 + HT - 6, x2 - x1, 6); };
+    const leaf = (x1, x2, y1, y2) => {
+      c.fillStyle = '#6a4a2c'; c.fillRect(x1, y1, x2 - x1, y2 - y1);
+      c.fillStyle = '#7e5a36'; for (let x = x1 + 1; x < x2 - 1; x += 7) c.fillRect(x, y1 + 2, 5, y2 - y1 - 4);
+      c.fillStyle = '#4a3420'; c.fillRect(x1, y1 + 8, x2 - x1, 3); c.fillRect(x1, y2 - 12, x2 - x1, 3);
+    };
+    if (dir === 'h') {
+      post(0, 8, A, B); post(56, 64, A, B);
+      c.fillStyle = shade(S[0], -10); c.fillRect(0, A, 64, 6); // lintel beam
+      if (!open) { leaf(8, 56, B, B + HT); c.fillStyle = '#c8a84a'; c.fillRect(48, B + 30, 4, 4); c.fillStyle = '#7e5a36'; c.fillRect(8, A + 6, 48, B - A - 6); }
+      else { leaf(8, 14, A + 4, B + HT - 4); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(14, A + 6, 3, B + HT - A - 10); }
+    } else {
+      post(A, B, 0, 8); post(A, B, 56, 64);
+      if (!open) { c.fillStyle = '#7e5a36'; c.fillRect(A, 8, B - A, 48); c.fillStyle = '#4a3420'; for (let y = 14; y < 56; y += 8) c.fillRect(A, y, B - A, 2); c.fillStyle = '#6a4a2c'; c.fillRect(A, 56, B - A, 2); }
+      else { c.fillStyle = '#7e5a36'; c.fillRect(B, 8, 6, 40); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(B + 6, 8, 2, 40); }
+    }
+  });
+  return key;
+}
 function drawWindowWall(c, w, h, style) {
   drawWall(c, w, h, style);
   const y = 66;

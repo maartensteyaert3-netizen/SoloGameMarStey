@@ -7,6 +7,8 @@
 //   storage  : number of extra storage slots
 //   garden   : planting info (seed item, grow time in seconds, harvest)
 //   floor    : drawn flat on the ground, can be walked on
+//   wall     : connects to neighbouring walls and doors
+//   door     : sits in a wall line, opens when you are close
 //   max      : how many you may build (omit = unlimited)
 
 export const BUILDINGS = {
@@ -25,6 +27,8 @@ export const BUILDINGS = {
                desc: 'Decorate and fence your base.' },
   stone_wall:{ name: 'Stone wall',  w: 1, h: 1, cost: { stone: 6, wood: 1 },             time: 15,  solid: true, wall: 'wall_stone',
                desc: 'A sturdy wall.' },
+  wood_door: { name: 'Wooden door', w: 1, h: 1, cost: { plank: 4, rope: 1 },            time: 20,  solid: true, door: true,
+               desc: 'Fits in a wall line. Opens by itself when you walk up to it and closes behind you.' },
   wood_floor:{ name: 'Wooden floor',w: 1, h: 1, cost: { plank: 2 },                      time: 5,   solid: false, floor: true,
                desc: 'Plank flooring.' },
 };

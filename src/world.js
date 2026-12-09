@@ -1,5 +1,5 @@
 // The world scene: builds a map from data, runs the player, nodes, zombies and base.
-import { R, TILE, T, generateTextures } from './art.js';
+import { R, TILE, T, generateTextures, wallTex, doorTex } from './art.js';
 import { ITEMS } from './data/items.js';
 import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
@@ -288,28 +288,51 @@ export class WorldScene extends Phaser.Scene {
   dims(def, rot) { return rot % 2 ? [def.h, def.w] : [def.w, def.h]; }
   nextRot(def, rot) {
     if (def.floor) return rot;
-    if (def.wall) return (rot + 1) % 2;
+    if (def.wall || def.door) return (rot + 1) % 2;
     if (def.w === def.h) return rot === 0 ? 2 : 0;
     return (rot + 1) % 4;
   }
   texFor(type, rot, stage) {
     const def = BUILDINGS[type];
     if (def.floor) return 'b_floor';
-    if (def.wall) return rot % 2 ? def.wall.replace('wall_', 'wallv_') : def.wall;
     if (def.garden) return 'b_garden' + (stage || 0);
     const v = 'b_' + type + '_v';
     return rot % 2 && this.textures.exists(v) ? v : 'b_' + type;
   }
-  buildingSprites(type, rot, x0, y0, w, h, stage) {
-    const def = BUILDINGS[type]; const key = this.texFor(type, rot, stage); const flip = rot >= 2;
+  // which sides a wall at (tx,ty) connects to: neighbours, plus its own direction unless it is a corner/junction
+  wallMask(tx, ty, rot, exclude) {
+    const at = (x, y) => S.buildings.some(o => o !== exclude && (BUILDINGS[o.type].wall || BUILDINGS[o.type].door) && o.tx === x && o.ty === y);
+    let m = (at(tx, ty - 1) ? 1 : 0) | (at(tx + 1, ty) ? 2 : 0) | (at(tx, ty + 1) ? 4 : 0) | (at(tx - 1, ty) ? 8 : 0);
+    if (!((m & 10) && (m & 5))) m |= rot % 2 ? 5 : 10;
+    return m;
+  }
+  wallRects(mask, x0, y0) { // collision boxes [cx, cy, w, h]
+    const A = 21, B = 43, out = [];
+    if (mask & 10) { const l = mask & 8 ? 0 : A, r = mask & 2 ? 64 : B; out.push([x0 + (l + r) / 2, y0 + 32, r - l, B - A]); }
+    if (mask & 5) { const t = mask & 1 ? 0 : A, b = mask & 4 ? 64 : B; out.push([x0 + 32, y0 + (t + b) / 2, B - A, b - t]); }
+    return out;
+  }
+  refreshWallsAround(tx, ty) {
+    for (const o of S.buildings) {
+      if (!(BUILDINGS[o.type].wall || BUILDINGS[o.type].door) || (this.placing && o === this.placing.move)) continue;
+      if (Math.abs(o.tx - tx) + Math.abs(o.ty - ty) === 1) this.drawBuilding(o);
+    }
+  }
+  buildingSprites(type, rot, x0, y0, w, h, stage, mask) {
+    const def = BUILDINGS[type]; const flip = rot >= 2;
+    if (def.door) return [this.add.image(x0 + 32, y0 + TILE, doorTex(this, rot % 2 ? 'v' : 'h', false)).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
+    if (def.wall) {
+      const key = wallTex(this, def.wall.replace('wall_', ''), mask == null ? (rot % 2 ? 5 : 10) : mask);
+      return [this.add.image(x0 + 32, y0 + TILE, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
+    }
+    const key = this.texFor(type, rot, stage);
     if (def.floor) return [this.add.image(x0, y0, key).setOrigin(0).setScale(1 / R).setDepth(-3)];
     if (def.garden) return [this.add.image(x0, y0, key).setOrigin(0).setScale(1 / R).setDepth(-2).setFlipX(flip)];
-    if (def.wall) return [this.add.image(x0 + 32, y0 + TILE, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE).setFlipX(flip)];
     const bottom = y0 + h;
     return [this.add.image(x0 + w / 2, bottom - 2, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom).setFlipX(flip)];
   }
   solidRect(def, rot, x0, y0, w, h) {
-    if (def.wall) return rot % 2 ? [x0 + w / 2, y0 + h / 2, 22, h] : [x0 + w / 2, y0 + h - 16, w, 32];
+    if (def.door) return rot % 2 ? [x0 + 32, y0 + 32, 22, 64] : [x0 + 32, y0 + 32, 64, 22];
     return [x0 + w / 2, y0 + h / 2 + 4, w - 6, h - 10];
   }
   renderBuildings() {
@@ -321,7 +344,7 @@ export class WorldScene extends Phaser.Scene {
     const def = BUILDINGS[b.type]; const now = Date.now(); const rot = b.rot || 0;
     const [tw, th] = this.dims(def, rot);
     const x0 = b.tx * TILE, y0 = b.ty * TILE, w = tw * TILE, h = th * TILE;
-    const objs = []; let z = null, label = null, stage;
+    const objs = [], zs = []; let label = null, stage;
     const done = b.doneAt <= now;
     if (!done) {
       for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) objs.push(this.add.image(x0 + i * TILE, y0 + j * TILE, 'b_scaffold').setOrigin(0).setScale(1 / R).setDepth(y0 + (j + 1) * TILE - 2));
@@ -329,7 +352,9 @@ export class WorldScene extends Phaser.Scene {
       objs.push(label);
     } else {
       if (def.garden) stage = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1);
-      objs.push(...this.buildingSprites(b.type, rot, x0, y0, w, h, stage));
+      const mask = def.wall ? this.wallMask(b.tx, b.ty, rot, this.placing && this.placing.move) : null;
+      objs.push(...this.buildingSprites(b.type, rot, x0, y0, w, h, stage, mask));
+      if (def.wall) zs.push(...this.wallRects(mask, x0, y0).map(([cx, cy, sw, sh]) => this.addSolid(cx, cy, sw, sh)));
       const bottom = y0 + h;
       if (b.type === 'campfire') {
         const f = this.add.image(x0 + w / 2, bottom - 18, 'flame').setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom + 1);
@@ -343,12 +368,25 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: gl, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 }); objs.push(gl);
       }
     }
-    if (def.solid) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); z = this.addSolid(cx, cy, sw, sh); }
-    this.bObjs.set(b.id, { objs, z, done, label, stage });
+    if (def.solid && !(def.wall && done)) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); zs.push(this.addSolid(cx, cy, sw, sh)); }
+    const door = def.door && done ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', x: x0 + 32, y: y0 + 32 } : null;
+    this.bObjs.set(b.id, { objs, zs, done, label, stage, door });
+  }
+  // doors open when you are close and close again when you walk away (enemies never open them)
+  updateDoors() {
+    if (this.mapId !== 'home') return;
+    const pz = this.player.z;
+    for (const o of this.bObjs.values()) {
+      const d = o.door; if (!d) continue;
+      const near = Math.hypot(pz.x - d.x, pz.y - d.y) < 80;
+      if (near === d.open) continue;
+      if (!near && Math.hypot(pz.x - d.x, pz.y - d.y) < 36) continue; // don't close on top of the player
+      d.open = near; d.img.setTexture(doorTex(this, d.dir, near)); d.zone.body.enable = !near;
+    }
   }
   removeBuilding(b) {
     const o = this.bObjs.get(b.id);
-    if (o) { o.objs.forEach(x => { this.tweens.killTweensOf(x); x.destroy(); }); if (o.z) o.z.destroy(); this.bObjs.delete(b.id); }
+    if (o) { o.objs.forEach(x => { this.tweens.killTweensOf(x); x.destroy(); }); o.zs.forEach(z => z.destroy()); this.bObjs.delete(b.id); }
   }
   footprint(b) { const d = BUILDINGS[b.type]; const [tw, th] = this.dims(d, b.rot || 0); return [b.tx * TILE, b.ty * TILE, tw * TILE, th * TILE]; }
 
@@ -360,7 +398,7 @@ export class WorldScene extends Phaser.Scene {
     const areaBox = this.add.rectangle(area.x * TILE, area.y * TILE, area.w * TILE, area.h * TILE).setOrigin(0).setStrokeStyle(2, 0xf0e0a0, 0.5).setDepth(-1);
     const box = this.add.rectangle(0, 0, TILE, TILE).setOrigin(0).setStrokeStyle(3, 0x80ff80).setDepth(1e6 - 2);
     this.placing = { type, def, rot: move ? (move.rot || 0) : (this.lastRot && this.lastRot[type]) || 0, move, objs: [], box, areaBox, ok: false };
-    if (move) this.removeBuilding(move); // hide it while it is being moved
+    if (move) { this.removeBuilding(move); if (def.wall || def.door) this.refreshWallsAround(move.tx, move.ty); } // hide it while it is being moved
     this.refreshGhost();
     this.updatePlacement();
   }
@@ -383,7 +421,7 @@ export class WorldScene extends Phaser.Scene {
   cancelPlacement() {
     const P = this.placing; if (!P) return;
     P.objs.forEach(o => o.destroy()); P.box.destroy(); P.areaBox.destroy(); this.placing = null;
-    if (P.move) this.drawBuilding(P.move); // put it back where it was
+    if (P.move) { this.drawBuilding(P.move); if (P.def.wall || P.def.door) this.refreshWallsAround(P.move.tx, P.move.ty); } // put it back where it was
   }
   updatePlacement() {
     const P = this.placing; if (!P) return;
@@ -439,8 +477,9 @@ export class WorldScene extends Phaser.Scene {
     const why = this.spotFree(P.type, P.tx, P.ty, P.tw, P.th, P.move);
     if (why !== true) { UI.toast('Can\'t place it there. ' + why); return; }
     if (P.move) {
-      const b = P.move; b.tx = P.tx; b.ty = P.ty; b.rot = P.rot; P.move = null;
-      this.cancelPlacement(); this.drawBuilding(b); if (P.def.solid) this.nudgePlayerOff(b.tx, b.ty, P.tw, P.th); save();
+      const b = P.move; const ox = b.tx, oy = b.ty; b.tx = P.tx; b.ty = P.ty; b.rot = P.rot; P.move = null;
+      this.cancelPlacement(); this.drawBuilding(b);
+      if (P.def.wall || P.def.door) { this.refreshWallsAround(ox, oy); this.refreshWallsAround(b.tx, b.ty); } if (P.def.solid) this.nudgePlayerOff(b.tx, b.ty, P.tw, P.th); save();
       this.burst(b.tx * TILE + P.tw * 32, b.ty * TILE + P.th * 32, 0xc8a060, 8);
       UI.placementEnded(); UI.toast(`${P.def.name} moved.`); return;
     }
@@ -450,6 +489,7 @@ export class WorldScene extends Phaser.Scene {
     if (P.def.storage) b.store = new Array(P.def.storage).fill(null);
     S.buildings.push(b); save();
     this.drawBuilding(b);
+    if (P.def.wall || P.def.door) this.refreshWallsAround(b.tx, b.ty);
     if (P.def.solid) this.nudgePlayerOff(P.tx, P.ty, P.tw, P.th);
     if (P.def.wall || P.def.floor) { if (P.rot % 2) P.ty += 1; else P.tx += 1; this.updatePlacement(); } // walls/floors: next one goes right next to it
     this.burst(P.tx * TILE + P.tw * 32, P.ty * TILE + P.th * 32, 0xc8a060, 10);
@@ -462,10 +502,11 @@ export class WorldScene extends Phaser.Scene {
     const [tw, th] = this.dims(def, r);
     const why = this.spotFree(b.type, b.tx, b.ty, tw, th, b);
     if (why !== true) return why + ' Use Move instead.';
-    b.rot = r; this.drawBuilding(b); if (BUILDINGS[b.type].solid) this.nudgePlayerOff(b.tx, b.ty, tw, th); save(); return true;
+    b.rot = r; this.drawBuilding(b); if (def.wall || def.door) this.refreshWallsAround(b.tx, b.ty); if (BUILDINGS[b.type].solid) this.nudgePlayerOff(b.tx, b.ty, tw, th); save(); return true;
   }
   removeBuildingForGood(b) {
     S.buildings.splice(S.buildings.indexOf(b), 1); this.removeBuilding(b); save();
+    if (BUILDINGS[b.type].wall || BUILDINGS[b.type].door) this.refreshWallsAround(b.tx, b.ty);
     const [x, y, w, h] = this.footprint(b); this.burst(x + w / 2, y + h / 2, 0x8a6a44, 10);
   }
 
@@ -769,6 +810,7 @@ export class WorldScene extends Phaser.Scene {
       this._ctxT = time;
       const t = this.placing ? null : this.findTarget();
       this.target = t;
+      this.updateDoors();
       if (this.placing) { UI.setAction('Place', 'place', true); UI.setTargetName(''); }
       else { const l = this.actionLabel(t); UI.setAction(l ? l[0] : 'Swing', l ? l[1] : 'none', !!l); UI.setTargetName(this.targetName(t)); }
       if (this.actionHeld && t && (t.kind === 'enemy' || t.kind === 'node')) this.doRepeatable(t);

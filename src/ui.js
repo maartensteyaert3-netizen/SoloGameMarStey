@@ -4,7 +4,7 @@ import { RECIPES } from './data/recipes.js';
 import { BUILDINGS } from './data/buildings.js';
 import { MAPS, MAP_ORDER } from './data/maps.js';
 import { S, save, addItem, count, has, take, canCraft, queueCraft, rushCost, rushJob, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
-import { itemIcon, textureIcon } from './art.js';
+import { itemIcon, textureIcon, wallTex, doorTex } from './art.js';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -255,7 +255,7 @@ export const UI = {
     const b = this.open('build', 'Build');
     b.appendChild(el('p', 'muted', 'Pick something, tap the ground where you want it, then press Place. Construction takes real time and keeps going while the game is closed.'));
     for (const [type, d] of Object.entries(BUILDINGS)) {
-      const key = d.floor ? 'b_floor' : d.wall ? d.wall : d.garden ? 'b_garden2' : 'b_' + type;
+      const key = d.floor ? 'b_floor' : d.door ? doorTex(scene(), 'h', false) : d.wall ? wallTex(scene(), d.wall.replace('wall_', ''), 10) : d.garden ? 'b_garden2' : 'b_' + type;
       const built = S.buildings.filter(x => x.type === type).length;
       const row = el('div', 'recipe');
       row.innerHTML = `<img class="ico big" src="${textureIcon(scene(), key)}"><div class="grow"><b>${d.name}</b> <small class="tag">${fmt(d.time)}${d.max ? ` · ${built}/${d.max}` : ''}</small><br><small>${d.desc}</small><div class="needs">${needsHtml(d.cost)}</div></div>`;
