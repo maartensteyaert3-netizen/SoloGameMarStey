@@ -3,7 +3,7 @@ import { ITEMS } from './data/items.js';
 import { RECIPES } from './data/recipes.js';
 import { BUILDINGS } from './data/buildings.js';
 import { MAPS, MAP_ORDER } from './data/maps.js';
-import { S, save, addItem, count, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
+import { S, save, addItem, count, avail, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
 import { itemIcon, textureIcon, wallTex, doorTex } from './art.js';
 
 const $ = s => document.querySelector(s);
@@ -20,7 +20,7 @@ function fmt(s) {
 }
 function needsHtml(needs, mult = 1) {
   return Object.entries(needs).map(([k, n]) => {
-    const have = count(k), ok = have >= n * mult;
+    const have = avail(k), ok = have >= n * mult;
     return `<span class="need ${ok ? 'ok' : 'no'}">${icon(k)}${have}/${n * mult}</span>`;
   }).join('');
 }
@@ -300,10 +300,10 @@ export const UI = {
       const G = d.garden;
       if (!bld.plantedAt) {
         b.appendChild(el('p', null, `Plant ${ITEMS[G.seed].name} (1) to grow food. Takes ${fmt(G.grow)}, even while the game is closed.`));
-        const p = el('button', 'btn wide', `Plant ${ITEMS[G.seed].name} (you have ${count(G.seed)})`); p.disabled = count(G.seed) < 1;
+        const p = el('button', 'btn wide', `Plant ${ITEMS[G.seed].name} (you have ${avail(G.seed)})`); p.disabled = avail(G.seed) < 1;
         p.onclick = () => { take({ [G.seed]: 1 }); bld.plantedAt = Date.now(); save(); scene().drawBuilding(bld); this.refresh(); this.openBuilding(bld); };
         b.appendChild(p);
-        if (count(G.seed) < 1) b.appendChild(el('p', 'muted', 'Berry seeds sometimes drop from berry bushes.'));
+        if (avail(G.seed) < 1) b.appendChild(el('p', 'muted', 'Berry seeds sometimes drop from berry bushes.'));
       } else if (now - bld.plantedAt < G.grow * 1000) {
         const r = el('div', 'job'); r.dataset.end = bld.plantedAt + G.grow * 1000; r.dataset.dur = G.grow * 1000;
         r.innerHTML = `<div class="grow"><b>Growing</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;

@@ -38,11 +38,15 @@ export function canFit(id, n, store = S.inv) {
   return room >= n;
 }
 export function count(id, store = S.inv) { let t = 0; for (const s of store) if (s && s.id === id) t += s.n; return t; }
-export function has(needs) { for (const k in needs) if (count(k) < needs[k]) return false; return true; }
-export function take(needs, store = S.inv) {
+// At home, crafting and building also use what's stored in your chests.
+function homeStores() { return S.map === 'home' ? S.buildings.filter(b => b.store && b.doneAt <= Date.now()).map(b => b.store) : []; }
+export function avail(id) { return homeStores().reduce((t, st) => t + count(id, st), count(id)); }
+export function has(needs) { for (const k in needs) if (avail(k) < needs[k]) return false; return true; }
+export function take(needs) {
+  const stores = [S.inv, ...homeStores()]; // backpack first, then chests
   for (const k in needs) {
     let n = needs[k];
-    for (let i = store.length - 1; i >= 0 && n > 0; i--) { const s = store[i]; if (s && s.id === k) { const t = Math.min(n, s.n); s.n -= t; n -= t; if (s.n <= 0) store[i] = null; } }
+    for (const store of stores) for (let i = store.length - 1; i >= 0 && n > 0; i--) { const s = store[i]; if (s && s.id === k) { const t = Math.min(n, s.n); s.n -= t; n -= t; if (s.n <= 0) store[i] = null; } }
   }
 }
 export function bestTool(kind) {
