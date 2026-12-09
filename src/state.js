@@ -73,7 +73,7 @@ export function canCraft(r) { return has(r.needs) && (!r.station || (S.map === '
 export function queueCraft(ri) {
   const r = RECIPES[ri]; if (!canCraft(r)) return false;
   const st = r.station || 'hand';
-  if (S.jobs.filter(j => j.station === st).length >= 6) return 'full';
+  if (S.jobs.filter(j => j.station === st).length >= 20) return 'full';
   take(r.needs);
   const last = S.jobs.filter(j => j.station === st).reduce((m, j) => Math.max(m, j.endAt), Date.now());
   S.jobs.push({ ri, out: r.out, n: r.count, station: st, endAt: last + r.time * 1000, dur: r.time * 1000 });
@@ -85,6 +85,14 @@ export function rushJob(job) {
   S.cogs -= cost; const saved = job.endAt - Date.now();
   for (const j of S.jobs) if (j !== job && j.station === job.station && j.endAt > job.endAt) j.endAt -= saved;
   job.endAt = Date.now(); return true;
+}
+// Finish a run of jobs at once; costs the same as rushing until the last one is done.
+export function rushGroup(group) {
+  const last = group.reduce((a, j) => (j.endAt > a.endAt ? j : a));
+  const cost = rushCost(last.endAt); if (S.cogs < cost) return false;
+  S.cogs -= cost; const now = Date.now(); const saved = last.endAt - now;
+  for (const j of S.jobs) { if (group.includes(j)) j.endAt = now; else if (j.station === last.station && j.endAt > last.endAt) j.endAt -= saved; }
+  return true;
 }
 // Collect finished jobs into the bag. Returns list of finished item names.
 export function collectJobs() {

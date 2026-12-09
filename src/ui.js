@@ -3,7 +3,7 @@ import { ITEMS } from './data/items.js';
 import { RECIPES } from './data/recipes.js';
 import { BUILDINGS } from './data/buildings.js';
 import { MAPS, MAP_ORDER } from './data/maps.js';
-import { S, save, addItem, count, has, take, canCraft, queueCraft, rushCost, rushJob, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
+import { S, save, addItem, count, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
 import { itemIcon, textureIcon, wallTex, doorTex } from './art.js';
 
 const $ = s => document.querySelector(s);
@@ -220,10 +220,14 @@ export const UI = {
       const q = el('div', 'queue');
       q.appendChild(el('h3', null, `${STATION_NAMES[st]} queue`));
       const sorted = jobs.filter(j => j.station === st).sort((a, b) => a.endAt - b.endAt);
-      for (const j of sorted) {
-        const r = el('div', 'job'); r.dataset.end = j.endAt; r.dataset.dur = j.dur;
-        r.innerHTML = `${icon(j.out)}<div class="grow"><b>${ITEMS[j.out].name}${j.n > 1 ? ' x' + j.n : ''}</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
-        const rb = el('button', 'btn small rush'); rb.onclick = () => { if (rushJob(j)) { save(); scene().tick(); this.openCraft(filter); } }; r.appendChild(rb);
+      // the same item queued several times in a row shows as one line with a counter
+      const groups = [];
+      for (const j of sorted) { const g = groups[groups.length - 1]; if (g && g[0].out === j.out) g.push(j); else groups.push([j]); }
+      for (const g of groups) {
+        const last = g[g.length - 1], n = g.reduce((t, j) => t + j.n, 0);
+        const r = el('div', 'job'); r.dataset.end = last.endAt; r.dataset.dur = g.reduce((t, j) => t + j.dur, 0);
+        r.innerHTML = `${icon(last.out)}<div class="grow"><b>${ITEMS[last.out].name}</b>${g.length > 1 ? ` <span class="count">×${g.length}</span>` : ''}${n > g.length ? ` <small>(${n} total)</small>` : ''}<div class="bar"><i></i></div></div><span class="tleft"></span>`;
+        const rb = el('button', 'btn small rush'); rb.onclick = () => { if (rushGroup(g)) { save(); scene().tick(); this.openCraft(filter); } }; r.appendChild(rb);
         q.appendChild(r);
       }
       b.appendChild(q);
