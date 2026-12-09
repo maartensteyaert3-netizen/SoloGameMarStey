@@ -211,13 +211,16 @@ export const UI = {
   openCraft(filter = 'all') {
     const b = this.open('craft', 'Crafting', filter);
     this._jobCount = S.jobs.length;
-    if (S.jobs.length) {
+    // each station has its own queue; a station's page shows only its own jobs
+    const jobs = S.jobs.filter(j => filter === 'all' || j.station === filter);
+    const stations = [...new Set(jobs.map(j => j.station))];
+    for (const st of stations) {
       const q = el('div', 'queue');
-      q.appendChild(el('h3', null, 'In progress'));
-      const sorted = [...S.jobs].sort((a, b) => a.endAt - b.endAt);
+      q.appendChild(el('h3', null, `${STATION_NAMES[st]} queue`));
+      const sorted = jobs.filter(j => j.station === st).sort((a, b) => a.endAt - b.endAt);
       for (const j of sorted) {
         const r = el('div', 'job'); r.dataset.end = j.endAt; r.dataset.dur = j.dur;
-        r.innerHTML = `${icon(j.out)}<div class="grow"><b>${ITEMS[j.out].name}${j.n > 1 ? ' x' + j.n : ''}</b> <small>${STATION_NAMES[j.station]}</small><div class="bar"><i></i></div></div><span class="tleft"></span>`;
+        r.innerHTML = `${icon(j.out)}<div class="grow"><b>${ITEMS[j.out].name}${j.n > 1 ? ' x' + j.n : ''}</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
         const rb = el('button', 'btn small rush'); rb.onclick = () => { if (rushJob(j)) { save(); scene().tick(); this.openCraft(filter); } }; r.appendChild(rb);
         q.appendChild(r);
       }
