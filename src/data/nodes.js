@@ -7,8 +7,9 @@
 //   solid  : blocks walking; body = [width, height] of the blocker in world units
 //   textures: one is picked at random
 //   container: true = you open it and pick what you want from 'done' (like a crate)
-//   'cogs' in a drop list goes straight to your wallet. Other 'done' drops (and zombie drops)
-//   are left in a loot pile you can open and pick from.
+//   lootPile : true = 'done' drops land in a loot pile you open and pick from (for valuable loot).
+//              Without it, everything goes straight into your backpack (normal gathering).
+//   'cogs' in a drop list always goes straight to your wallet. Zombie drops are a loot pile.
 
 export const NODES = {
   tree:     { name: 'Tree', textures: ['tree_oak', 'tree_oak2', 'tree_pine'], hp: 8, tool: 'axe',
