@@ -32,22 +32,23 @@ export const UI = {
     // joystick
     window.JOY = { x: 0, y: 0 };
     const zone = $('#joy-zone'), base = $('#joy-base'), knob = $('#joy-knob');
-    let id = null, ox = 0, oy = 0; const MAX = 50;
+    let id = null, ox = 0, oy = 0, t0 = 0, moved = 0; const MAX = 50;
     zone.addEventListener('pointerdown', e => {
       if (id !== null) return; id = e.pointerId; zone.setPointerCapture(id);
-      ox = e.clientX; oy = e.clientY; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.classList.add('on');
+      ox = e.clientX; oy = e.clientY; t0 = Date.now(); moved = 0; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.classList.add('on');
       knob.style.transform = 'translate(-50%,-50%)';
     });
     const move = e => {
       if (e.pointerId !== id) return;
-      let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy);
+      let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy); moved = Math.max(moved, d);
       if (d > MAX) { dx = dx / d * MAX; dy = dy / d * MAX; }
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       const m = Math.min(1, d / MAX); const l = d || 1;
       window.JOY = m < 0.12 ? { x: 0, y: 0 } : { x: dx / Math.hypot(dx, dy) * m, y: dy / Math.hypot(dx, dy) * m };
       void l;
     };
-    const end = e => { if (e.pointerId !== id) return; id = null; window.JOY = { x: 0, y: 0 }; base.classList.remove('on'); };
+    const end = e => { if (e.pointerId !== id) return; id = null;
+      if (document.body.classList.contains('placing') && moved < 12 && Date.now() - t0 < 400 && scene()) scene().placeAtScreen(e.clientX, e.clientY); window.JOY = { x: 0, y: 0 }; base.classList.remove('on'); };
     zone.addEventListener('pointermove', move); zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
 
     // action button
@@ -62,6 +63,7 @@ export const UI = {
     $('#btn-eat').onclick = () => this.quickEat();
     $('#btn-menu').onclick = () => this.openMenu();
     $('#btn-cancel-place').onclick = () => { scene().cancelPlacement(); this.placementEnded(); };
+    $('#place-layer').addEventListener('pointerdown', e => { e.preventDefault(); scene() && scene().placeAtScreen(e.clientX, e.clientY); });
     $('#btn-rotate-place').onclick = () => scene().rotatePlacement();
     // tap any item picture in a menu to see what it is
     $('#panel').addEventListener('click', e => {
@@ -251,7 +253,7 @@ export const UI = {
   openBuild() {
     if (S.map !== 'home') { this.toast('You can only build at home.'); return; }
     const b = this.open('build', 'Build');
-    b.appendChild(el('p', 'muted', 'Pick something, then walk to aim it inside the base area and press the action button to place it. Construction takes real time and keeps going while the game is closed.'));
+    b.appendChild(el('p', 'muted', 'Pick something, tap the ground where you want it, then press Place. Construction takes real time and keeps going while the game is closed.'));
     for (const [type, d] of Object.entries(BUILDINGS)) {
       const key = d.floor ? 'b_floor' : d.wall ? d.wall : d.garden ? 'b_garden2' : 'b_' + type;
       const built = S.buildings.filter(x => x.type === type).length;
@@ -263,11 +265,11 @@ export const UI = {
     }
   },
   showPlaceBar(text, def) {
-    $('#place-bar').classList.add('on'); $('#place-name').textContent = text;
+    $('#place-bar').classList.add('on'); $('#place-name').textContent = text; document.body.classList.add('placing');
     $('#btn-rotate-place').style.display = def.floor ? 'none' : '';
     $('#btn-cancel-place').textContent = text.startsWith('Moving') ? 'Cancel' : 'Done';
   },
-  placementEnded() { $('#place-bar').classList.remove('on'); },
+  placementEnded() { $('#place-bar').classList.remove('on'); document.body.classList.remove('placing'); },
 
   openBuilding(bld) {
     const d = BUILDINGS[bld.type];

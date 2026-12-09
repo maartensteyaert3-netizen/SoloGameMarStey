@@ -122,3 +122,5 @@ textarea { width: 100%; height: 80px; margin-top: 8px; background: #16150f; colo
 #target-name { position: fixed; z-index: 4; right: calc(14px + var(--sr)); bottom: calc(118px + var(--sb)); width: 96px; text-align: center; font-size: 12px; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 2px #000; pointer-events: none; opacity: 0; transition: opacity .15s; }
 #target-name.on { opacity: 1; }
 @media (orientation: landscape) and (max-height: 500px) { #target-name { bottom: calc(112px + var(--sb)); width: 92px; } }
+#place-layer { position: fixed; inset: 0; z-index: 2; display: none; touch-action: none; }
+body.placing #place-layer { display: block; }

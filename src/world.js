@@ -387,15 +387,37 @@ export class WorldScene extends Phaser.Scene {
   }
   updatePlacement() {
     const P = this.placing; if (!P) return;
-    const pz = this.player.z;
-    const cx = pz.x + this.facing.x * (40 + P.tw * 32), cy = pz.y + this.facing.y * (40 + P.th * 32);
-    const tx = Math.round(cx / TILE - P.tw / 2), ty = Math.round(cy / TILE - P.th / 2);
-    P.tx = tx; P.ty = ty;
+    if (P.tx == null) { // first time: start in front of the player, then it stays put until you tap elsewhere
+      const pz = this.player.z;
+      const cx = pz.x + this.facing.x * (48 + P.tw * 32), cy = pz.y + this.facing.y * (48 + P.th * 32);
+      P.tx = Math.round(cx / TILE - P.tw / 2); P.ty = Math.round(cy / TILE - P.th / 2);
+      if (P.move) { P.tx = P.move.tx; P.ty = P.move.ty; }
+    }
+    const { tx, ty } = P;
     P.box.setPosition(tx * TILE, ty * TILE);
     P.objs.forEach(o => o.setPosition(o._bx + tx * TILE, o._by + ty * TILE));
     P.ok = this.spotFree(P.type, tx, ty, P.tw, P.th, P.move) === true;
     P.box.setStrokeStyle(3, P.ok ? 0x80ff80 : 0xff6060);
     P.objs.forEach(o => o.setTint(P.ok ? 0xffffff : 0xff8080));
+  }
+  // tap on the screen while placing: move the ghost to that tile
+  placeAtScreen(clientX, clientY) {
+    const P = this.placing; if (!P) return;
+    const dpr = window.DPR || 1;
+    const wp = this.cameras.main.getWorldPoint(clientX * dpr, clientY * dpr);
+    P.tx = Math.floor(wp.x / TILE) - Math.floor((P.tw - 1) / 2);
+    P.ty = Math.floor(wp.y / TILE) - Math.floor((P.th - 1) / 2);
+    this.updatePlacement();
+  }
+  // after placing something solid on top of the player, step the player out of the way
+  nudgePlayerOff(tx, ty, tw, th) {
+    const pz = this.player.z;
+    const x0 = tx * TILE, y0 = ty * TILE, w = tw * TILE, h = th * TILE;
+    if (rectDist(pz.x, pz.y, x0, y0, w, h) > 14) return;
+    const blocked = (x, y) => S.buildings.some(b => { const d = BUILDINGS[b.type]; if (!d.solid) return false; const [bx, by, bw, bh] = this.footprint(b); return rectDist(x, y, bx, by, bw, bh) < 14; });
+    const spots = [[x0 + w / 2, y0 + h + 24], [x0 + w / 2, y0 - 24], [x0 - 24, y0 + h / 2], [x0 + w + 24, y0 + h / 2]];
+    const spot = spots.find(([x, y]) => !blocked(x, y)) || spots[0];
+    pz.body.reset(spot[0], spot[1]);
   }
   // returns true, or a reason string
   spotFree(type, tx, ty, tw, th, exclude) {
@@ -408,7 +430,6 @@ export class WorldScene extends Phaser.Scene {
       const [bw, bh] = this.dims(d, b.rot || 0);
       if (tx < b.tx + bw && tx + tw > b.tx && ty < b.ty + bh && ty + th > b.ty) return 'Something is already there.';
     }
-    if (def.solid) { const pz = this.player.z; if (rectDist(pz.x, pz.y, tx * TILE, ty * TILE, tw * TILE, th * TILE) < 16) return 'You are standing in the way.'; }
     if (!exclude && def.max && S.buildings.filter(b => b.type === type).length >= def.max) return `You can only build ${def.max} ${def.name}.`;
     return true;
   }
@@ -419,7 +440,7 @@ export class WorldScene extends Phaser.Scene {
     if (why !== true) { UI.toast('Can\'t place it there. ' + why); return; }
     if (P.move) {
       const b = P.move; b.tx = P.tx; b.ty = P.ty; b.rot = P.rot; P.move = null;
-      this.cancelPlacement(); this.drawBuilding(b); save();
+      this.cancelPlacement(); this.drawBuilding(b); if (P.def.solid) this.nudgePlayerOff(b.tx, b.ty, P.tw, P.th); save();
       this.burst(b.tx * TILE + P.tw * 32, b.ty * TILE + P.th * 32, 0xc8a060, 8);
       UI.placementEnded(); UI.toast(`${P.def.name} moved.`); return;
     }
@@ -429,6 +450,8 @@ export class WorldScene extends Phaser.Scene {
     if (P.def.storage) b.store = new Array(P.def.storage).fill(null);
     S.buildings.push(b); save();
     this.drawBuilding(b);
+    if (P.def.solid) this.nudgePlayerOff(P.tx, P.ty, P.tw, P.th);
+    if (P.def.wall || P.def.floor) { if (P.rot % 2) P.ty += 1; else P.tx += 1; this.updatePlacement(); } // walls/floors: next one goes right next to it
     this.burst(P.tx * TILE + P.tw * 32, P.ty * TILE + P.th * 32, 0xc8a060, 10);
     if (!has(P.def.cost)) { this.cancelPlacement(); UI.placementEnded(); UI.toast('Out of materials for another one.'); }
     UI.refresh();
@@ -439,7 +462,7 @@ export class WorldScene extends Phaser.Scene {
     const [tw, th] = this.dims(def, r);
     const why = this.spotFree(b.type, b.tx, b.ty, tw, th, b);
     if (why !== true) return why + ' Use Move instead.';
-    b.rot = r; this.drawBuilding(b); save(); return true;
+    b.rot = r; this.drawBuilding(b); if (BUILDINGS[b.type].solid) this.nudgePlayerOff(b.tx, b.ty, tw, th); save(); return true;
   }
   removeBuildingForGood(b) {
     S.buildings.splice(S.buildings.indexOf(b), 1); this.removeBuilding(b); save();
@@ -740,7 +763,6 @@ export class WorldScene extends Phaser.Scene {
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
 
     this.updateEnemies(delta, time);
-    if (this.placing) this.updatePlacement();
 
     // action button context
     if (!this._ctxT || time - this._ctxT > 120) {
