@@ -68,7 +68,7 @@ export const UI = {
     // tap any item picture in a menu to see what it is
     $('#panel').addEventListener('click', e => {
       const img = e.target.closest('img[data-item]'); if (!img) return;
-      if (img.closest('.slot') && (this.panelKind === 'inv' || this.panelKind === 'building')) return; // those slots have their own tap action
+      if (img.closest('.slot') && (this.panelKind === 'inv' || this.panelKind === 'building' || this.panelKind === 'loot')) return; // those slots have their own tap action
       const d = ITEMS[img.dataset.item]; if (!d) return;
       this.showTip(img, `<b>${d.name}</b>${d.desc ? '<br><small>' + d.desc + '</small>' : ''}`);
     });
@@ -145,7 +145,7 @@ export const UI = {
   rerender() {
     const k = this.panelKind, d = this.panelData;
     if (!k) return;
-    const fns = { inv: () => this.openInventory(d), craft: () => this.openCraft(d), build: () => this.openBuild(), building: () => this.openBuilding(d), bag: () => this.openBag(d), travel: () => this.openTravel() };
+    const fns = { inv: () => this.openInventory(d), craft: () => this.openCraft(d), build: () => this.openBuild(), building: () => this.openBuilding(d), bag: () => this.openBag(d), loot: () => this.openLoot(d.title, d.store, d.onChange, d.note), travel: () => this.openTravel() };
     const sc = this.panel && this.panel.scrollTop; fns[k] && fns[k](); if (this.panel) this.panel.scrollTop = sc;
   },
   updateTimers() {
@@ -338,21 +338,29 @@ export const UI = {
   },
 
   // ---------- death bags ----------
-  openBag(bag) {
-    const b = this.open('bag', 'Your lost backpack', bag);
-    const store = bag.items;
-    b.appendChild(this.slotGrid(store.concat(new Array(Math.max(0, 24 - store.length)).fill(null)).slice(0, Math.max(24, store.length)), () => {}));
+  // Open a container (crate, loot pile, lost backpack): take single stacks or everything.
+  openLoot(title, store, onChange, note) {
+    const b = this.open('loot', title, { title, store, onChange, note });
+    const takeOne = i => {
+      const s = store[i]; if (!s) return false;
+      if (s.d != null) { const k = S.inv.indexOf(null); if (k < 0) return false; S.inv[k] = s; store.splice(i, 1); return true; }
+      const left = addItem(s.id, s.n); const took = s.n - left;
+      if (left) s.n = left; else store.splice(i, 1);
+      return took > 0 && !left;
+    };
+    const after = msg => { if (msg) this.toast(msg); save(); this.refresh(); onChange && onChange(store); if (store.length) this.openLoot(title, store, onChange, note); else this.close(); };
+    if (note) b.appendChild(el('p', 'muted', note));
+    b.appendChild(el('p', 'muted', `Tap an item to take it. Backpack: ${S.inv.filter(Boolean).length}/${S.inv.length}`));
+    const shown = store.concat(new Array(Math.max(0, 8 - store.length)).fill(null));
+    b.appendChild(this.slotGrid(shown, i => { const s = store[i]; if (!s) return; const name = `${ITEMS[s.id].name}${s.n > 1 ? ' x' + s.n : ''}`; after(takeOne(i) ? `Took ${name}` : 'Backpack full.'); }));
     const t = el('button', 'btn wide', 'Take all'); t.onclick = () => {
-      for (let i = store.length - 1; i >= 0; i--) {
-        const s = store[i]; if (!s) continue;
-        if (s.d != null) { const k = S.inv.indexOf(null); if (k >= 0) { S.inv[k] = s; store.splice(i, 1); } }
-        else { const left = addItem(s.id, s.n); if (left) s.n = left; else store.splice(i, 1); }
-      }
-      if (!store.length) { S.bags.splice(S.bags.indexOf(bag), 1); scene().renderBags(); this.close(); this.toast('Got everything back!'); }
-      else { this.toast('Backpack full. Some items are still in the bag.'); this.openBag(bag); }
-      save(); this.refresh();
+      let full = false; for (let i = store.length - 1; i >= 0; i--) if (!takeOne(i)) full = true;
+      after(full ? 'Backpack full. The rest stays here.' : null);
     };
     b.appendChild(t);
+  },
+  openBag(bag) {
+    this.openLoot('Your lost backpack', bag.items, store => { if (!store.length) { S.bags.splice(S.bags.indexOf(bag), 1); scene().renderBags(); this.toast('Got everything back!'); } });
   },
 
   // ---------- travel ----------

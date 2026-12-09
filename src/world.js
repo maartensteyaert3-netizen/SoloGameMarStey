@@ -44,7 +44,7 @@ export class WorldScene extends Phaser.Scene {
     this.W = W; this.H = H;
     this.rng = mulberry(this.def.seed);
     this.occ = new Uint8Array(W * H);
-    this.occluders = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
+    this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
     this.placing = null; this.dead = false;
 
@@ -643,6 +643,7 @@ export class WorldScene extends Phaser.Scene {
     for (const e of this.enemies) consider('enemy', e, Math.hypot(e.z.x - px, e.z.y - py) - 10, 62);
     if (best) return best;
     for (const b of this.bagObjs) consider('bag', b, Math.hypot(b.bag.x - px, b.bag.y - py), 60);
+    for (const l of this.loots) consider('loot', l, Math.hypot(l.x - px, l.y - py), 60);
     consider('travel', null, Math.hypot(this.sign.x - px, this.sign.y - py), 72);
     if (this.mapId === 'home') for (const b of S.buildings) {
       const d = BUILDINGS[b.type];
@@ -655,6 +656,7 @@ export class WorldScene extends Phaser.Scene {
     if (!t) return '';
     if (t.kind === 'enemy') return t.obj.def.name;
     if (t.kind === 'bag') return 'Your lost backpack';
+    if (t.kind === 'loot') return 'Loot';
     if (t.kind === 'travel') return 'Signpost';
     if (t.kind === 'building') return BUILDINGS[t.obj.type].name;
     return t.obj.def.name;
@@ -663,6 +665,7 @@ export class WorldScene extends Phaser.Scene {
     if (!t) return null;
     if (t.kind === 'enemy') return ['Attack', 'weapon'];
     if (t.kind === 'bag') return ['Pick up', 'bag'];
+    if (t.kind === 'loot') return ['Open', 'loot'];
     if (t.kind === 'travel') return ['Travel', 'travel'];
     if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : 'Edit', 'building']; }
     const n = t.obj;
@@ -674,6 +677,8 @@ export class WorldScene extends Phaser.Scene {
     if (this.placing) { this.confirmPlacement(); return; }
     const t = this.findTarget(); if (!t) { this.swingAir(); return; }
     if (t.kind === 'bag') return UI.openBag(t.obj.bag);
+    if (t.kind === 'loot') return this.openLootPile(t.obj);
+    if (t.kind === 'node' && t.obj.def.container) return this.openContainer(t.obj);
     if (t.kind === 'travel') return UI.openTravel();
     if (t.kind === 'building') return UI.openBuilding(t.obj);
     this.actionHeld = true; this.doRepeatable(t);
@@ -721,7 +726,7 @@ export class WorldScene extends Phaser.Scene {
     const spr = e.spr; e.bar.destroy(); e.z.destroy();
     this.tweens.add({ targets: spr, alpha: 0, angle: 90, duration: 500, onComplete: () => spr.destroy() });
     S.stats.kills++;
-    this.giveDrops(rollDrops(e.def.drops), e.z.x, e.z.y - 40);
+    this.dropLoot(rollDrops(e.def.drops), e.z.x, e.z.y);
   }
   gather(n) {
     const def = n.def;
@@ -736,11 +741,12 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: n.spr, x: { from: n.x + 3, to: n.x }, duration: 120, ease: 'Bounce.out' });
     this.burst(n.x, n.y - 20, def.tool === 'axe' ? 0x8a6a44 : def.tool === 'pick' ? 0x9a9890 : 0x6a8a40, 4);
     const drops = rollDrops(def.hit, dmg);
-    if (n.hp <= 0) { Object.entries(rollDrops(def.done)).forEach(([k, v]) => drops[k] = (drops[k] || 0) + v); this.depleteNode(n); }
+    if (n.hp <= 0) { this.depleteNode(n); this.dropLoot(rollDrops(def.done), n.x, n.y + 4); }
     this.giveDrops(drops, n.x, n.y - 50);
     S.stats.gathered++;
   }
   depleteNode(n) {
+    if (!this.nodes.includes(n)) return;
     this.nodes.splice(this.nodes.indexOf(n), 1);
     if (n.z) n.z.destroy(); if (n.glow) n.glow.destroy();
     const spr = n.spr; spr.noOcc = true;
@@ -751,6 +757,33 @@ export class WorldScene extends Phaser.Scene {
       (S.cut[this.mapId] = S.cut[this.mapId] || {})[n.key] = at;
       this.respawns.push({ n, at });
     } else this.respawns.push({ n, at: Date.now() + 240 * 1000 });
+  }
+  // turn a drop list into stacks; cogs go straight to the wallet
+  toStacks(drops, x, y) {
+    const items = [];
+    for (const [id, n] of Object.entries(drops)) {
+      if (id === 'cogs') { S.cogs += n; this.floatText(x, y - 50, `+${n} Cogs`, '#f0d060'); continue; }
+      const d = ITEMS[id];
+      if (d.durability) for (let k = 0; k < n; k++) items.push({ id, n: 1, d: d.durability });
+      else { let left = n; while (left > 0) { const k = Math.min(left, d.stack); items.push({ id, n: k }); left -= k; } }
+    }
+    return items;
+  }
+  dropLoot(drops, x, y) {
+    const items = this.toStacks(drops, x, y); UI.refresh();
+    if (!items.length) return;
+    const img = this.add.image(x, y, 'loot').setOrigin(0.5, 0.8).setScale(1 / R).setDepth(y);
+    const gl = this.add.image(x, y - 6, 'glow').setScale(0.9).setTint(0xf0e0a0).setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 1).setAlpha(0.5);
+    this.tweens.add({ targets: gl, alpha: 0.15, duration: 700, yoyo: true, repeat: -1 });
+    this.loots.push({ x, y, items, img, gl });
+  }
+  openLootPile(l) {
+    UI.openLoot('Loot', l.items, store => { if (!store.length) { this.loots.splice(this.loots.indexOf(l), 1); l.img.destroy(); l.gl.destroy(); } });
+  }
+  openContainer(n) {
+    if (!n.items) { n.items = this.toStacks(rollDrops(n.def.done), n.x, n.y); this.faceTo(n.x, n.y); UI.refresh(); }
+    if (!n.items.length) { UI.toast('Empty.'); this.depleteNode(n); return; }
+    UI.openLoot(n.def.name, n.items, store => { if (!store.length) this.depleteNode(n); });
   }
   giveDrops(drops, x, y) {
     let dy = 0; let lost = false;

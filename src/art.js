@@ -501,6 +501,7 @@ export function generateTextures(scene) {
   makeTex(scene, 'b_scaffold', 64, 64, (c, w, h) => drawBuildingTex(c, 'b_scaffold', w, h));
   makeTex(scene, 'sign', 60, 70, drawSign);
   makeTex(scene, 'bag', 40, 40, drawBag);
+  makeTex(scene, 'loot', 40, 30, c => { shadow(c, 20, 25, 16, 4); c.fillStyle = '#8a7a5a'; rrect(c, 6, 10, 28, 16, 6); c.fill(); c.fillStyle = '#a0906a'; rrect(c, 9, 8, 22, 8, 4); c.fill(); c.fillStyle = '#5a4a30'; c.fillRect(19, 8, 2, 18); c.fillStyle = '#c8a84a'; c.fillRect(12, 14, 4, 4); c.fillStyle = '#7a8a9a'; c.fillRect(24, 13, 5, 3); });
   makeTex(scene, 'flame', 24, 32, c => { ell(c, 12, 20, 9, 12, '#e0702a'); ell(c, 12, 22, 6, 8, '#f0b040'); ell(c, 12, 24, 3, 4, '#fff0a0'); });
   makeTex(scene, 'glow', 64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
   makeTex(scene, 'chip', 6, 6, c => { c.fillStyle = '#fff'; c.fillRect(0, 0, 6, 6); });
