@@ -1,5 +1,5 @@
 // The world scene: builds a map from data, runs the player, nodes, zombies and base.
-import { R, TILE, T, generateTextures } from './art.js';
+import { R, TILE, T, generateTextures, wallTex, doorTex } from './art.js';
 import { ITEMS } from './data/items.js';
 import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
@@ -44,7 +44,7 @@ export class WorldScene extends Phaser.Scene {
     this.W = W; this.H = H;
     this.rng = mulberry(this.def.seed);
     this.occ = new Uint8Array(W * H);
-    this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
+    this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
     this.placing = null; this.dead = false;
 
@@ -219,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
   addWall(tx, ty, key) {
     const bottom = (ty + 1) * TILE;
     const img = this.add.image(tx * TILE + 32, bottom, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom);
+    this.occluders.push(img); this.houseWalls.add(tx + ',' + ty);
     const z = this.addSolid(tx * TILE + 32, ty * TILE + 32, TILE, TILE);
     return { img, z };
   }
@@ -255,6 +256,7 @@ export class WorldScene extends Phaser.Scene {
     const key = def.textures[Math.floor(Math.random() * def.textures.length)];
     const spr = this.add.image(x, y, key).setOrigin(0.5, type === 'car' ? 0.82 : 0.92).setScale(1 / R).setDepth(y);
     if (type === 'car' && Math.random() < 0.5) spr.setFlipX(true);
+    if (def.solid) this.occluders.push(spr);
     const n = { type, def, spr, x, y, tx, ty, tw, hp: def.hp };
     if (def.solid) { const [bw, bh] = def.body; n.z = this.addSolid(x, y - bh / 2 + 4, bw, bh); n.rect = [x - bw / 2, y - bh + 4, bw, bh]; }
     else n.rect = [x - 18, y - 22, 36, 26];
@@ -288,28 +290,51 @@ export class WorldScene extends Phaser.Scene {
   dims(def, rot) { return rot % 2 ? [def.h, def.w] : [def.w, def.h]; }
   nextRot(def, rot) {
     if (def.floor) return rot;
-    if (def.wall) return (rot + 1) % 2;
+    if (def.wall || def.door) return (rot + 1) % 2;
     if (def.w === def.h) return rot === 0 ? 2 : 0;
     return (rot + 1) % 4;
   }
   texFor(type, rot, stage) {
     const def = BUILDINGS[type];
     if (def.floor) return 'b_floor';
-    if (def.wall) return rot % 2 ? def.wall.replace('wall_', 'wallv_') : def.wall;
     if (def.garden) return 'b_garden' + (stage || 0);
     const v = 'b_' + type + '_v';
     return rot % 2 && this.textures.exists(v) ? v : 'b_' + type;
   }
-  buildingSprites(type, rot, x0, y0, w, h, stage) {
-    const def = BUILDINGS[type]; const key = this.texFor(type, rot, stage); const flip = rot >= 2;
+  // which sides a wall at (tx,ty) connects to: neighbours, plus its own direction unless it is a corner/junction
+  wallMask(tx, ty, rot, exclude) {
+    const at = (x, y) => S.buildings.some(o => o !== exclude && (BUILDINGS[o.type].wall || BUILDINGS[o.type].door) && o.tx === x && o.ty === y);
+    let m = (at(tx, ty - 1) ? 1 : 0) | (at(tx + 1, ty) ? 2 : 0) | (at(tx, ty + 1) ? 4 : 0) | (at(tx - 1, ty) ? 8 : 0);
+    if (!((m & 10) && (m & 5))) m |= rot % 2 ? 5 : 10;
+    return m;
+  }
+  wallRects(mask, x0, y0) { // collision boxes [cx, cy, w, h]
+    const A = 21, B = 43, out = [];
+    if (mask & 10) { const l = mask & 8 ? 0 : A, r = mask & 2 ? 64 : B; out.push([x0 + (l + r) / 2, y0 + 32, r - l, B - A]); }
+    if (mask & 5) { const t = mask & 1 ? 0 : A, b = mask & 4 ? 64 : B; out.push([x0 + 32, y0 + (t + b) / 2, B - A, b - t]); }
+    return out;
+  }
+  refreshWallsAround(tx, ty) {
+    for (const o of S.buildings) {
+      if (!(BUILDINGS[o.type].wall || BUILDINGS[o.type].door) || (this.placing && o === this.placing.move)) continue;
+      if (Math.abs(o.tx - tx) + Math.abs(o.ty - ty) === 1) this.drawBuilding(o);
+    }
+  }
+  buildingSprites(type, rot, x0, y0, w, h, stage, mask) {
+    const def = BUILDINGS[type]; const flip = rot >= 2;
+    if (def.door) return [this.add.image(x0 + 32, y0 + TILE, doorTex(this, rot % 2 ? 'v' : 'h', false)).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
+    if (def.wall) {
+      const key = wallTex(this, def.wall.replace('wall_', ''), mask == null ? (rot % 2 ? 5 : 10) : mask);
+      return [this.add.image(x0 + 32, y0 + TILE, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
+    }
+    const key = this.texFor(type, rot, stage);
     if (def.floor) return [this.add.image(x0, y0, key).setOrigin(0).setScale(1 / R).setDepth(-3)];
     if (def.garden) return [this.add.image(x0, y0, key).setOrigin(0).setScale(1 / R).setDepth(-2).setFlipX(flip)];
-    if (def.wall) return [this.add.image(x0 + 32, y0 + TILE, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE).setFlipX(flip)];
     const bottom = y0 + h;
     return [this.add.image(x0 + w / 2, bottom - 2, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom).setFlipX(flip)];
   }
   solidRect(def, rot, x0, y0, w, h) {
-    if (def.wall) return rot % 2 ? [x0 + w / 2, y0 + h / 2, 22, h] : [x0 + w / 2, y0 + h - 16, w, 32];
+    if (def.door) return rot % 2 ? [x0 + 32, y0 + 32, 22, 64] : [x0 + 32, y0 + 32, 64, 22];
     return [x0 + w / 2, y0 + h / 2 + 4, w - 6, h - 10];
   }
   renderBuildings() {
@@ -321,7 +346,7 @@ export class WorldScene extends Phaser.Scene {
     const def = BUILDINGS[b.type]; const now = Date.now(); const rot = b.rot || 0;
     const [tw, th] = this.dims(def, rot);
     const x0 = b.tx * TILE, y0 = b.ty * TILE, w = tw * TILE, h = th * TILE;
-    const objs = []; let z = null, label = null, stage;
+    const objs = [], zs = []; let label = null, stage;
     const done = b.doneAt <= now;
     if (!done) {
       for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) objs.push(this.add.image(x0 + i * TILE, y0 + j * TILE, 'b_scaffold').setOrigin(0).setScale(1 / R).setDepth(y0 + (j + 1) * TILE - 2));
@@ -329,7 +354,9 @@ export class WorldScene extends Phaser.Scene {
       objs.push(label);
     } else {
       if (def.garden) stage = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1);
-      objs.push(...this.buildingSprites(b.type, rot, x0, y0, w, h, stage));
+      const mask = def.wall ? this.wallMask(b.tx, b.ty, rot, this.placing && this.placing.move) : null;
+      objs.push(...this.buildingSprites(b.type, rot, x0, y0, w, h, stage, mask));
+      if (def.wall) zs.push(...this.wallRects(mask, x0, y0).map(([cx, cy, sw, sh]) => this.addSolid(cx, cy, sw, sh)));
       const bottom = y0 + h;
       if (b.type === 'campfire') {
         const f = this.add.image(x0 + w / 2, bottom - 18, 'flame').setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom + 1);
@@ -343,12 +370,55 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: gl, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 }); objs.push(gl);
       }
     }
-    if (def.solid) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); z = this.addSolid(cx, cy, sw, sh); }
-    this.bObjs.set(b.id, { objs, z, done, label, stage });
+    if (def.solid && !(def.wall && done)) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); zs.push(this.addSolid(cx, cy, sw, sh)); }
+    if (done && def.solid) this.occluders.push(objs[0]);
+    const door = def.door && done ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', x: x0 + 32, y: y0 + 32 } : null;
+    this.bObjs.set(b.id, { objs, zs, done, label, stage, door });
+  }
+  // if the player is inside walls on all four sides, returns that room's box (in world units)
+  findRoom() {
+    const isWall = (x, y) => this.houseWalls.has(x + ',' + y) || (this.mapId === 'home' && S.buildings.some(b => (BUILDINGS[b.type].wall || BUILDINGS[b.type].door) && b.tx === x && b.ty === y));
+    const tx = Math.floor(this.player.z.x / TILE), ty = Math.floor(this.player.z.y / TILE);
+    if (isWall(tx, ty)) return this.indoor; // standing in a doorway: keep the current state
+    const scan = (dx, dy) => { for (let k = 1; k <= 10; k++) if (isWall(tx + dx * k, ty + dy * k)) return k; return 0; };
+    const l = scan(-1, 0), r = scan(1, 0), u = scan(0, -1), d = scan(0, 1);
+    if (!(l && r && u && d)) return null;
+    return { x0: (tx - l) * TILE, x1: (tx + r + 1) * TILE, y0: (ty - u) * TILE, y1: (ty + d + 1) * TILE };
+  }
+  // walls, trees and wrecks in front of the player turn see-through so you can see yourself and inside rooms
+  updateOcclusion(dt) {
+    const pz = this.player.z; const px = pz.x, py = pz.y + 7;
+    const L = px - 34, Rr = px + 34, T0 = py - 76, B0 = py + 6;
+    if (this.occluders.length > 50 && Math.random() < 0.01) this.occluders = this.occluders.filter(o => o.active);
+    const k = Math.min(1, dt / 90);
+    for (const img of this.occluders) {
+      if (!img.active || img.noOcc) continue;
+      if (Math.abs(img.x - px) > 260 || Math.abs(img.y - py) > 300) { if (img.alpha < 1) img.alpha = 1; continue; }
+      let target = 1;
+      const room = this.indoor;
+      if (room && img.depth > py && img.x > room.x0 && img.x < room.x1 && img.depth <= room.y1 + 2 && img.depth > room.y0) target = 0.35;
+      else if (img.depth > py) {
+        const w = img.displayWidth, h = img.displayHeight, x = img.x - w * img.originX, y = img.y - h * img.originY;
+        if (x < Rr && x + w > L && y < B0 && y + h > T0) target = 0.35;
+      }
+      if (img.alpha !== target) img.alpha = Math.abs(target - img.alpha) < 0.02 ? target : img.alpha + (target - img.alpha) * k;
+    }
+  }
+  // doors open when you are close and close again when you walk away (enemies never open them)
+  updateDoors() {
+    if (this.mapId !== 'home') return;
+    const pz = this.player.z;
+    for (const o of this.bObjs.values()) {
+      const d = o.door; if (!d) continue;
+      const near = Math.hypot(pz.x - d.x, pz.y - d.y) < 80;
+      if (near === d.open) continue;
+      if (!near && Math.hypot(pz.x - d.x, pz.y - d.y) < 36) continue; // don't close on top of the player
+      d.open = near; d.img.setTexture(doorTex(this, d.dir, near)); d.zone.body.enable = !near;
+    }
   }
   removeBuilding(b) {
     const o = this.bObjs.get(b.id);
-    if (o) { o.objs.forEach(x => { this.tweens.killTweensOf(x); x.destroy(); }); if (o.z) o.z.destroy(); this.bObjs.delete(b.id); }
+    if (o) { o.objs.forEach(x => { this.tweens.killTweensOf(x); x.destroy(); }); o.zs.forEach(z => z.destroy()); this.bObjs.delete(b.id); }
   }
   footprint(b) { const d = BUILDINGS[b.type]; const [tw, th] = this.dims(d, b.rot || 0); return [b.tx * TILE, b.ty * TILE, tw * TILE, th * TILE]; }
 
@@ -360,7 +430,7 @@ export class WorldScene extends Phaser.Scene {
     const areaBox = this.add.rectangle(area.x * TILE, area.y * TILE, area.w * TILE, area.h * TILE).setOrigin(0).setStrokeStyle(2, 0xf0e0a0, 0.5).setDepth(-1);
     const box = this.add.rectangle(0, 0, TILE, TILE).setOrigin(0).setStrokeStyle(3, 0x80ff80).setDepth(1e6 - 2);
     this.placing = { type, def, rot: move ? (move.rot || 0) : (this.lastRot && this.lastRot[type]) || 0, move, objs: [], box, areaBox, ok: false };
-    if (move) this.removeBuilding(move); // hide it while it is being moved
+    if (move) { this.removeBuilding(move); if (def.wall || def.door) this.refreshWallsAround(move.tx, move.ty); } // hide it while it is being moved
     this.refreshGhost();
     this.updatePlacement();
   }
@@ -383,7 +453,7 @@ export class WorldScene extends Phaser.Scene {
   cancelPlacement() {
     const P = this.placing; if (!P) return;
     P.objs.forEach(o => o.destroy()); P.box.destroy(); P.areaBox.destroy(); this.placing = null;
-    if (P.move) this.drawBuilding(P.move); // put it back where it was
+    if (P.move) { this.drawBuilding(P.move); if (P.def.wall || P.def.door) this.refreshWallsAround(P.move.tx, P.move.ty); } // put it back where it was
   }
   updatePlacement() {
     const P = this.placing; if (!P) return;
@@ -439,8 +509,9 @@ export class WorldScene extends Phaser.Scene {
     const why = this.spotFree(P.type, P.tx, P.ty, P.tw, P.th, P.move);
     if (why !== true) { UI.toast('Can\'t place it there. ' + why); return; }
     if (P.move) {
-      const b = P.move; b.tx = P.tx; b.ty = P.ty; b.rot = P.rot; P.move = null;
-      this.cancelPlacement(); this.drawBuilding(b); if (P.def.solid) this.nudgePlayerOff(b.tx, b.ty, P.tw, P.th); save();
+      const b = P.move; const ox = b.tx, oy = b.ty; b.tx = P.tx; b.ty = P.ty; b.rot = P.rot; P.move = null;
+      this.cancelPlacement(); this.drawBuilding(b);
+      if (P.def.wall || P.def.door) { this.refreshWallsAround(ox, oy); this.refreshWallsAround(b.tx, b.ty); } if (P.def.solid) this.nudgePlayerOff(b.tx, b.ty, P.tw, P.th); save();
       this.burst(b.tx * TILE + P.tw * 32, b.ty * TILE + P.th * 32, 0xc8a060, 8);
       UI.placementEnded(); UI.toast(`${P.def.name} moved.`); return;
     }
@@ -450,6 +521,7 @@ export class WorldScene extends Phaser.Scene {
     if (P.def.storage) b.store = new Array(P.def.storage).fill(null);
     S.buildings.push(b); save();
     this.drawBuilding(b);
+    if (P.def.wall || P.def.door) this.refreshWallsAround(b.tx, b.ty);
     if (P.def.solid) this.nudgePlayerOff(P.tx, P.ty, P.tw, P.th);
     if (P.def.wall || P.def.floor) { if (P.rot % 2) P.ty += 1; else P.tx += 1; this.updatePlacement(); } // walls/floors: next one goes right next to it
     this.burst(P.tx * TILE + P.tw * 32, P.ty * TILE + P.th * 32, 0xc8a060, 10);
@@ -462,10 +534,11 @@ export class WorldScene extends Phaser.Scene {
     const [tw, th] = this.dims(def, r);
     const why = this.spotFree(b.type, b.tx, b.ty, tw, th, b);
     if (why !== true) return why + ' Use Move instead.';
-    b.rot = r; this.drawBuilding(b); if (BUILDINGS[b.type].solid) this.nudgePlayerOff(b.tx, b.ty, tw, th); save(); return true;
+    b.rot = r; this.drawBuilding(b); if (def.wall || def.door) this.refreshWallsAround(b.tx, b.ty); if (BUILDINGS[b.type].solid) this.nudgePlayerOff(b.tx, b.ty, tw, th); save(); return true;
   }
   removeBuildingForGood(b) {
     S.buildings.splice(S.buildings.indexOf(b), 1); this.removeBuilding(b); save();
+    if (BUILDINGS[b.type].wall || BUILDINGS[b.type].door) this.refreshWallsAround(b.tx, b.ty);
     const [x, y, w, h] = this.footprint(b); this.burst(x + w / 2, y + h / 2, 0x8a6a44, 10);
   }
 
@@ -570,6 +643,7 @@ export class WorldScene extends Phaser.Scene {
     for (const e of this.enemies) consider('enemy', e, Math.hypot(e.z.x - px, e.z.y - py) - 10, 62);
     if (best) return best;
     for (const b of this.bagObjs) consider('bag', b, Math.hypot(b.bag.x - px, b.bag.y - py), 60);
+    for (const l of this.loots) consider('loot', l, Math.hypot(l.x - px, l.y - py), 60);
     consider('travel', null, Math.hypot(this.sign.x - px, this.sign.y - py), 72);
     if (this.mapId === 'home') for (const b of S.buildings) {
       const d = BUILDINGS[b.type];
@@ -582,6 +656,7 @@ export class WorldScene extends Phaser.Scene {
     if (!t) return '';
     if (t.kind === 'enemy') return t.obj.def.name;
     if (t.kind === 'bag') return 'Your lost backpack';
+    if (t.kind === 'loot') return 'Loot';
     if (t.kind === 'travel') return 'Signpost';
     if (t.kind === 'building') return BUILDINGS[t.obj.type].name;
     return t.obj.def.name;
@@ -590,6 +665,7 @@ export class WorldScene extends Phaser.Scene {
     if (!t) return null;
     if (t.kind === 'enemy') return ['Attack', 'weapon'];
     if (t.kind === 'bag') return ['Pick up', 'bag'];
+    if (t.kind === 'loot') return ['Open', 'loot'];
     if (t.kind === 'travel') return ['Travel', 'travel'];
     if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : 'Edit', 'building']; }
     const n = t.obj;
@@ -601,6 +677,8 @@ export class WorldScene extends Phaser.Scene {
     if (this.placing) { this.confirmPlacement(); return; }
     const t = this.findTarget(); if (!t) { this.swingAir(); return; }
     if (t.kind === 'bag') return UI.openBag(t.obj.bag);
+    if (t.kind === 'loot') return this.openLootPile(t.obj);
+    if (t.kind === 'node' && t.obj.def.container) return this.openContainer(t.obj);
     if (t.kind === 'travel') return UI.openTravel();
     if (t.kind === 'building') return UI.openBuilding(t.obj);
     this.actionHeld = true; this.doRepeatable(t);
@@ -648,7 +726,7 @@ export class WorldScene extends Phaser.Scene {
     const spr = e.spr; e.bar.destroy(); e.z.destroy();
     this.tweens.add({ targets: spr, alpha: 0, angle: 90, duration: 500, onComplete: () => spr.destroy() });
     S.stats.kills++;
-    this.giveDrops(rollDrops(e.def.drops), e.z.x, e.z.y - 40);
+    this.dropLoot(rollDrops(e.def.drops), e.z.x, e.z.y);
   }
   gather(n) {
     const def = n.def;
@@ -663,14 +741,15 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: n.spr, x: { from: n.x + 3, to: n.x }, duration: 120, ease: 'Bounce.out' });
     this.burst(n.x, n.y - 20, def.tool === 'axe' ? 0x8a6a44 : def.tool === 'pick' ? 0x9a9890 : 0x6a8a40, 4);
     const drops = rollDrops(def.hit, dmg);
-    if (n.hp <= 0) { Object.entries(rollDrops(def.done)).forEach(([k, v]) => drops[k] = (drops[k] || 0) + v); this.depleteNode(n); }
+    if (n.hp <= 0) { this.depleteNode(n); this.dropLoot(rollDrops(def.done), n.x, n.y + 4); }
     this.giveDrops(drops, n.x, n.y - 50);
     S.stats.gathered++;
   }
   depleteNode(n) {
+    if (!this.nodes.includes(n)) return;
     this.nodes.splice(this.nodes.indexOf(n), 1);
     if (n.z) n.z.destroy(); if (n.glow) n.glow.destroy();
-    const spr = n.spr;
+    const spr = n.spr; spr.noOcc = true;
     this.tweens.add({ targets: spr, alpha: 0, scaleY: 0.2 / R, duration: 300, onComplete: () => spr.destroy() });
     if (this.def.regrow && n.key) {
       // on the home map, harvested things regrow after a real-time delay, even while the game is closed
@@ -678,6 +757,33 @@ export class WorldScene extends Phaser.Scene {
       (S.cut[this.mapId] = S.cut[this.mapId] || {})[n.key] = at;
       this.respawns.push({ n, at });
     } else this.respawns.push({ n, at: Date.now() + 240 * 1000 });
+  }
+  // turn a drop list into stacks; cogs go straight to the wallet
+  toStacks(drops, x, y) {
+    const items = [];
+    for (const [id, n] of Object.entries(drops)) {
+      if (id === 'cogs') { S.cogs += n; this.floatText(x, y - 50, `+${n} Cogs`, '#f0d060'); continue; }
+      const d = ITEMS[id];
+      if (d.durability) for (let k = 0; k < n; k++) items.push({ id, n: 1, d: d.durability });
+      else { let left = n; while (left > 0) { const k = Math.min(left, d.stack); items.push({ id, n: k }); left -= k; } }
+    }
+    return items;
+  }
+  dropLoot(drops, x, y) {
+    const items = this.toStacks(drops, x, y); UI.refresh();
+    if (!items.length) return;
+    const img = this.add.image(x, y, 'loot').setOrigin(0.5, 0.8).setScale(1 / R).setDepth(y);
+    const gl = this.add.image(x, y - 6, 'glow').setScale(0.9).setTint(0xf0e0a0).setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 1).setAlpha(0.5);
+    this.tweens.add({ targets: gl, alpha: 0.15, duration: 700, yoyo: true, repeat: -1 });
+    this.loots.push({ x, y, items, img, gl });
+  }
+  openLootPile(l) {
+    UI.openLoot('Loot', l.items, store => { if (!store.length) { this.loots.splice(this.loots.indexOf(l), 1); l.img.destroy(); l.gl.destroy(); } });
+  }
+  openContainer(n) {
+    if (!n.items) { n.items = this.toStacks(rollDrops(n.def.done), n.x, n.y); this.faceTo(n.x, n.y); UI.refresh(); }
+    if (!n.items.length) { UI.toast('Empty.'); this.depleteNode(n); return; }
+    UI.openLoot(n.def.name, n.items, store => { if (!store.length) this.depleteNode(n); });
   }
   giveDrops(drops, x, y) {
     let dy = 0; let lost = false;
@@ -763,12 +869,15 @@ export class WorldScene extends Phaser.Scene {
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
 
     this.updateEnemies(delta, time);
+    this.updateOcclusion(delta);
 
     // action button context
     if (!this._ctxT || time - this._ctxT > 120) {
       this._ctxT = time;
       const t = this.placing ? null : this.findTarget();
       this.target = t;
+      this.updateDoors();
+      this.indoor = this.findRoom();
       if (this.placing) { UI.setAction('Place', 'place', true); UI.setTargetName(''); }
       else { const l = this.actionLabel(t); UI.setAction(l ? l[0] : 'Swing', l ? l[1] : 'none', !!l); UI.setTargetName(this.targetName(t)); }
       if (this.actionHeld && t && (t.kind === 'enemy' || t.kind === 'node')) this.doRepeatable(t);

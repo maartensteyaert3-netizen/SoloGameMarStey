@@ -3,8 +3,8 @@ import { ITEMS } from './data/items.js';
 import { RECIPES } from './data/recipes.js';
 import { BUILDINGS } from './data/buildings.js';
 import { MAPS, MAP_ORDER } from './data/maps.js';
-import { S, save, addItem, count, has, take, canCraft, queueCraft, rushCost, rushJob, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
-import { itemIcon, textureIcon } from './art.js';
+import { S, save, addItem, count, avail, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
+import { itemIcon, textureIcon, wallTex, doorTex } from './art.js';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -20,7 +20,7 @@ function fmt(s) {
 }
 function needsHtml(needs, mult = 1) {
   return Object.entries(needs).map(([k, n]) => {
-    const have = count(k), ok = have >= n * mult;
+    const have = avail(k), ok = have >= n * mult;
     return `<span class="need ${ok ? 'ok' : 'no'}">${icon(k)}${have}/${n * mult}</span>`;
   }).join('');
 }
@@ -68,7 +68,7 @@ export const UI = {
     // tap any item picture in a menu to see what it is
     $('#panel').addEventListener('click', e => {
       const img = e.target.closest('img[data-item]'); if (!img) return;
-      if (img.closest('.slot') && (this.panelKind === 'inv' || this.panelKind === 'building')) return; // those slots have their own tap action
+      if (img.closest('.slot') && (this.panelKind === 'inv' || this.panelKind === 'building' || this.panelKind === 'loot')) return; // those slots have their own tap action
       const d = ITEMS[img.dataset.item]; if (!d) return;
       this.showTip(img, `<b>${d.name}</b>${d.desc ? '<br><small>' + d.desc + '</small>' : ''}`);
     });
@@ -145,7 +145,7 @@ export const UI = {
   rerender() {
     const k = this.panelKind, d = this.panelData;
     if (!k) return;
-    const fns = { inv: () => this.openInventory(d), craft: () => this.openCraft(d), build: () => this.openBuild(), building: () => this.openBuilding(d), bag: () => this.openBag(d), travel: () => this.openTravel() };
+    const fns = { inv: () => this.openInventory(d), craft: () => this.openCraft(d), build: () => this.openBuild(), building: () => this.openBuilding(d), bag: () => this.openBag(d), loot: () => this.openLoot(d.title, d.store, d.onChange, d.note), travel: () => this.openTravel() };
     const sc = this.panel && this.panel.scrollTop; fns[k] && fns[k](); if (this.panel) this.panel.scrollTop = sc;
   },
   updateTimers() {
@@ -220,10 +220,14 @@ export const UI = {
       const q = el('div', 'queue');
       q.appendChild(el('h3', null, `${STATION_NAMES[st]} queue`));
       const sorted = jobs.filter(j => j.station === st).sort((a, b) => a.endAt - b.endAt);
-      for (const j of sorted) {
-        const r = el('div', 'job'); r.dataset.end = j.endAt; r.dataset.dur = j.dur;
-        r.innerHTML = `${icon(j.out)}<div class="grow"><b>${ITEMS[j.out].name}${j.n > 1 ? ' x' + j.n : ''}</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
-        const rb = el('button', 'btn small rush'); rb.onclick = () => { if (rushJob(j)) { save(); scene().tick(); this.openCraft(filter); } }; r.appendChild(rb);
+      // the same item queued several times in a row shows as one line with a counter
+      const groups = [];
+      for (const j of sorted) { const g = groups[groups.length - 1]; if (g && g[0].out === j.out) g.push(j); else groups.push([j]); }
+      for (const g of groups) {
+        const last = g[g.length - 1], n = g.reduce((t, j) => t + j.n, 0);
+        const r = el('div', 'job'); r.dataset.end = last.endAt; r.dataset.dur = g.reduce((t, j) => t + j.dur, 0);
+        r.innerHTML = `${icon(last.out)}<div class="grow"><b>${ITEMS[last.out].name}</b>${g.length > 1 ? ` <span class="count">×${g.length}</span>` : ''}${n > g.length ? ` <small>(${n} total)</small>` : ''}<div class="bar"><i></i></div></div><span class="tleft"></span>`;
+        const rb = el('button', 'btn small rush'); rb.onclick = () => { if (rushGroup(g)) { save(); scene().tick(); this.openCraft(filter); } }; r.appendChild(rb);
         q.appendChild(r);
       }
       b.appendChild(q);
@@ -255,7 +259,7 @@ export const UI = {
     const b = this.open('build', 'Build');
     b.appendChild(el('p', 'muted', 'Pick something, tap the ground where you want it, then press Place. Construction takes real time and keeps going while the game is closed.'));
     for (const [type, d] of Object.entries(BUILDINGS)) {
-      const key = d.floor ? 'b_floor' : d.wall ? d.wall : d.garden ? 'b_garden2' : 'b_' + type;
+      const key = d.floor ? 'b_floor' : d.door ? doorTex(scene(), 'h', false) : d.wall ? wallTex(scene(), d.wall.replace('wall_', ''), 10) : d.garden ? 'b_garden2' : 'b_' + type;
       const built = S.buildings.filter(x => x.type === type).length;
       const row = el('div', 'recipe');
       row.innerHTML = `<img class="ico big" src="${textureIcon(scene(), key)}"><div class="grow"><b>${d.name}</b> <small class="tag">${fmt(d.time)}${d.max ? ` · ${built}/${d.max}` : ''}</small><br><small>${d.desc}</small><div class="needs">${needsHtml(d.cost)}</div></div>`;
@@ -296,10 +300,10 @@ export const UI = {
       const G = d.garden;
       if (!bld.plantedAt) {
         b.appendChild(el('p', null, `Plant ${ITEMS[G.seed].name} (1) to grow food. Takes ${fmt(G.grow)}, even while the game is closed.`));
-        const p = el('button', 'btn wide', `Plant ${ITEMS[G.seed].name} (you have ${count(G.seed)})`); p.disabled = count(G.seed) < 1;
+        const p = el('button', 'btn wide', `Plant ${ITEMS[G.seed].name} (you have ${avail(G.seed)})`); p.disabled = avail(G.seed) < 1;
         p.onclick = () => { take({ [G.seed]: 1 }); bld.plantedAt = Date.now(); save(); scene().drawBuilding(bld); this.refresh(); this.openBuilding(bld); };
         b.appendChild(p);
-        if (count(G.seed) < 1) b.appendChild(el('p', 'muted', 'Berry seeds sometimes drop from berry bushes.'));
+        if (avail(G.seed) < 1) b.appendChild(el('p', 'muted', 'Berry seeds sometimes drop from berry bushes.'));
       } else if (now - bld.plantedAt < G.grow * 1000) {
         const r = el('div', 'job'); r.dataset.end = bld.plantedAt + G.grow * 1000; r.dataset.dur = G.grow * 1000;
         r.innerHTML = `<div class="grow"><b>Growing</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
@@ -334,21 +338,29 @@ export const UI = {
   },
 
   // ---------- death bags ----------
-  openBag(bag) {
-    const b = this.open('bag', 'Your lost backpack', bag);
-    const store = bag.items;
-    b.appendChild(this.slotGrid(store.concat(new Array(Math.max(0, 24 - store.length)).fill(null)).slice(0, Math.max(24, store.length)), () => {}));
+  // Open a container (crate, loot pile, lost backpack): take single stacks or everything.
+  openLoot(title, store, onChange, note) {
+    const b = this.open('loot', title, { title, store, onChange, note });
+    const takeOne = i => {
+      const s = store[i]; if (!s) return false;
+      if (s.d != null) { const k = S.inv.indexOf(null); if (k < 0) return false; S.inv[k] = s; store.splice(i, 1); return true; }
+      const left = addItem(s.id, s.n); const took = s.n - left;
+      if (left) s.n = left; else store.splice(i, 1);
+      return took > 0 && !left;
+    };
+    const after = msg => { if (msg) this.toast(msg); save(); this.refresh(); onChange && onChange(store); if (store.length) this.openLoot(title, store, onChange, note); else this.close(); };
+    if (note) b.appendChild(el('p', 'muted', note));
+    b.appendChild(el('p', 'muted', `Tap an item to take it. Backpack: ${S.inv.filter(Boolean).length}/${S.inv.length}`));
+    const shown = store.concat(new Array(Math.max(0, 8 - store.length)).fill(null));
+    b.appendChild(this.slotGrid(shown, i => { const s = store[i]; if (!s) return; const name = `${ITEMS[s.id].name}${s.n > 1 ? ' x' + s.n : ''}`; after(takeOne(i) ? `Took ${name}` : 'Backpack full.'); }));
     const t = el('button', 'btn wide', 'Take all'); t.onclick = () => {
-      for (let i = store.length - 1; i >= 0; i--) {
-        const s = store[i]; if (!s) continue;
-        if (s.d != null) { const k = S.inv.indexOf(null); if (k >= 0) { S.inv[k] = s; store.splice(i, 1); } }
-        else { const left = addItem(s.id, s.n); if (left) s.n = left; else store.splice(i, 1); }
-      }
-      if (!store.length) { S.bags.splice(S.bags.indexOf(bag), 1); scene().renderBags(); this.close(); this.toast('Got everything back!'); }
-      else { this.toast('Backpack full. Some items are still in the bag.'); this.openBag(bag); }
-      save(); this.refresh();
+      let full = false; for (let i = store.length - 1; i >= 0; i--) if (!takeOne(i)) full = true;
+      after(full ? 'Backpack full. The rest stays here.' : null);
     };
     b.appendChild(t);
+  },
+  openBag(bag) {
+    this.openLoot('Your lost backpack', bag.items, store => { if (!store.length) { S.bags.splice(S.bags.indexOf(bag), 1); scene().renderBags(); this.toast('Got everything back!'); } });
   },
 
   // ---------- travel ----------

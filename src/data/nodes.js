@@ -6,7 +6,9 @@
 //   done   : extra drops when it breaks
 //   solid  : blocks walking; body = [width, height] of the blocker in world units
 //   textures: one is picked at random
-//   'cogs' in a drop list goes straight to your wallet.
+//   container: true = you open it and pick what you want from 'done' (like a crate)
+//   'cogs' in a drop list goes straight to your wallet. Other 'done' drops (and zombie drops)
+//   are left in a loot pile you can open and pick from.
 
 export const NODES = {
   tree:     { name: 'Tree', textures: ['tree_oak', 'tree_oak2', 'tree_pine'], hp: 8, tool: 'axe',
@@ -21,7 +23,7 @@ export const NODES = {
               hit: [['fiber', 1, 2]], done: [['fiber', 1, 2]], solid: false },
   mushrooms:{ name: 'Mushrooms', textures: ['mushrooms'], hp: 1, tool: null,
               hit: [], done: [['mushroom', 1, 3]], solid: false },
-  crate:    { name: 'Supply crate', textures: ['crate'], hp: 3, tool: null,
+  crate:    { name: 'Supply crate', textures: ['crate'], hp: 3, tool: null, container: true,
               hit: [], done: [['cloth', 1, 3, 0.8], ['canned_food', 1, 1, 0.35], ['rope', 1, 2, 0.3], ['scrap', 1, 3, 0.4], ['cogs', 2, 6, 0.7], ['bandage', 1, 1, 0.15]], solid: true, body: [56, 34] },
   barrel:   { name: 'Rusty barrel', textures: ['barrel'], hp: 4, tool: 'pick',
               hit: [['scrap', 1, 1]], done: [['scrap', 1, 2], ['cogs', 1, 4, 0.6]], solid: true, body: [38, 24] },
