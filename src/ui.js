@@ -1,0 +1,383 @@
+// HTML menus and HUD drawn on top of the game canvas.
+import { ITEMS } from './data/items.js';
+import { RECIPES } from './data/recipes.js';
+import { BUILDINGS } from './data/buildings.js';
+import { MAPS, MAP_ORDER } from './data/maps.js';
+import { S, save, addItem, count, has, take, canCraft, queueCraft, rushCost, rushJob, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
+import { itemIcon, textureIcon } from './art.js';
+
+const $ = s => document.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const scene = () => window.SCENE;
+const icon = id => `<img class="ico" src="${itemIcon(id, ITEMS[id] && ITEMS[id].color)}" alt="">`;
+const STATION_NAMES = { hand: 'By hand', workbench: 'Workbench', campfire: 'Campfire', furnace: 'Furnace' };
+
+function fmt(s) {
+  s = Math.max(0, Math.ceil(s));
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s / 60) + 'm' + (s % 60 ? ' ' + (s % 60) + 's' : '');
+  return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+}
+function needsHtml(needs, mult = 1) {
+  return Object.entries(needs).map(([k, n]) => {
+    const have = count(k), ok = have >= n * mult;
+    return `<span class="need ${ok ? 'ok' : 'no'}">${icon(k)}${have}/${n * mult}</span>`;
+  }).join('');
+}
+
+export const UI = {
+  panel: null, panelKind: null, panelData: null,
+
+  init() {
+    // joystick
+    window.JOY = { x: 0, y: 0 };
+    const zone = $('#joy-zone'), base = $('#joy-base'), knob = $('#joy-knob');
+    let id = null, ox = 0, oy = 0; const MAX = 50;
+    zone.addEventListener('pointerdown', e => {
+      if (id !== null) return; id = e.pointerId; zone.setPointerCapture(id);
+      ox = e.clientX; oy = e.clientY; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.classList.add('on');
+      knob.style.transform = 'translate(-50%,-50%)';
+    });
+    const move = e => {
+      if (e.pointerId !== id) return;
+      let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy);
+      if (d > MAX) { dx = dx / d * MAX; dy = dy / d * MAX; }
+      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      const m = Math.min(1, d / MAX); const l = d || 1;
+      window.JOY = m < 0.12 ? { x: 0, y: 0 } : { x: dx / Math.hypot(dx, dy) * m, y: dy / Math.hypot(dx, dy) * m };
+      void l;
+    };
+    const end = e => { if (e.pointerId !== id) return; id = null; window.JOY = { x: 0, y: 0 }; base.classList.remove('on'); };
+    zone.addEventListener('pointermove', move); zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+
+    // action button
+    const act = $('#btn-action');
+    act.addEventListener('pointerdown', e => { e.preventDefault(); act.setPointerCapture(e.pointerId); act.classList.add('down'); scene() && scene().actionPress(); });
+    const rel = () => { act.classList.remove('down'); scene() && scene().actionRelease(); };
+    act.addEventListener('pointerup', rel); act.addEventListener('pointercancel', rel);
+
+    $('#btn-bag').onclick = () => this.openInventory();
+    $('#btn-craft').onclick = () => this.openCraft();
+    $('#btn-build').onclick = () => this.openBuild();
+    $('#btn-eat').onclick = () => this.quickEat();
+    $('#btn-menu').onclick = () => this.openMenu();
+    $('#btn-cancel-place').onclick = () => { scene().cancelPlacement(); this.placementEnded(); };
+    $('#overlay').addEventListener('pointerdown', e => { if (e.target.id === 'overlay' && this.panelKind !== 'death') this.close(); });
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('visibilitychange', () => { if (document.hidden && scene()) scene().savePos(); });
+    window.addEventListener('pagehide', () => scene() && scene().savePos());
+  },
+
+  enterMap(def) {
+    $('#map-name').textContent = def.name + (def.tier ? ` · Tier ${def.tier}` : '');
+    $('#btn-build').style.display = S.map === 'home' ? '' : 'none';
+    this.close(); this.placementEnded(); this.refresh();
+    this.toast(def.safe ? 'Home sweet home.' : `Entered ${def.name}. Watch out for the dead.`);
+  },
+
+  refresh() {
+    const pct = Math.max(0, S.hp / S.maxHp * 100);
+    $('#hp-fill').style.width = pct + '%';
+    $('#hp-fill').style.background = pct > 50 ? '#7aa84a' : pct > 25 ? '#d0a040' : '#c04a3a';
+    $('#hp-text').textContent = Math.ceil(S.hp);
+    $('#cogs').textContent = S.cogs;
+    const food = S.inv.reduce((t, s) => t + (s && (ITEMS[s.id].food || ITEMS[s.id].heal) ? s.n : 0), 0);
+    $('#eat-count').textContent = food;
+    $('#btn-eat').classList.toggle('dim', food === 0);
+    const used = S.inv.filter(Boolean).length;
+    $('#bag-count').textContent = `${used}/${S.inv.length}`;
+    $('#bag-count').classList.toggle('full', used === S.inv.length);
+    const jobs = S.jobs.length;
+    $('#craft-count').textContent = jobs || '';
+    $('#craft-count').style.display = jobs ? '' : 'none';
+    if (this.panel) this.updateTimers();
+  },
+
+  setAction(label, kind, enabled) {
+    if (this._act === label + kind + enabled) return; this._act = label + kind + enabled;
+    const b = $('#btn-action');
+    b.querySelector('span').textContent = label;
+    b.classList.toggle('idle', !enabled);
+  },
+
+  toast(msg) {
+    const box = $('#toasts'); const t = el('div', 'toast', msg); box.appendChild(t);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3200);
+  },
+
+  // ---------- generic panel ----------
+  open(kind, title, data) {
+    this.panelKind = kind; this.panelData = data;
+    $('#overlay').classList.add('on');
+    const p = $('#panel'); p.innerHTML = '';
+    const head = el('div', 'phead', `<h2>${title}</h2>`);
+    const x = el('button', 'close', '✕'); x.onclick = () => this.close(); head.appendChild(x);
+    p.appendChild(head);
+    const body = el('div', 'pbody'); p.appendChild(body);
+    this.panel = body; window.JOY = { x: 0, y: 0 };
+    return body;
+  },
+  close() { $('#overlay').classList.remove('on'); this.panel = null; this.panelKind = null; save(); },
+  rerender() {
+    const k = this.panelKind, d = this.panelData;
+    if (!k) return;
+    const fns = { inv: () => this.openInventory(d), craft: () => this.openCraft(d), build: () => this.openBuild(), building: () => this.openBuilding(d), bag: () => this.openBag(d), travel: () => this.openTravel() };
+    const sc = this.panel && this.panel.scrollTop; fns[k] && fns[k](); if (this.panel) this.panel.scrollTop = sc;
+  },
+  updateTimers() {
+    const now = Date.now();
+    this.panel.querySelectorAll('[data-end]').forEach(e => {
+      const end = +e.dataset.end, dur = +e.dataset.dur;
+      const left = (end - now) / 1000;
+      const t = e.querySelector('.tleft'); if (t) t.textContent = left > 0 ? fmt(left) : 'Done';
+      const bar = e.querySelector('.bar i'); if (bar && dur) bar.style.width = Math.min(100, 100 - left * 1000 / dur * 100) + '%';
+      const r = e.querySelector('.rush'); if (r) { const c = rushCost(end); r.textContent = `Finish now · ${c}`; r.disabled = S.cogs < c || left <= 0; r.prepend(Object.assign(document.createElement('img'), { className: 'ico', src: itemIcon('cogs') })); }
+      if (left <= 0 && !e.dataset.doneFired) { e.dataset.doneFired = 1; setTimeout(() => this.rerender(), 600); }
+    });
+    if (this.panelKind === 'craft' && this._jobCount !== S.jobs.length) this.rerender();
+  },
+
+  // ---------- inventory ----------
+  slotGrid(store, onTap, selected) {
+    const g = el('div', 'grid');
+    store.forEach((s, i) => {
+      const c = el('button', 'slot' + (i === selected ? ' sel' : ''));
+      if (s) {
+        const d = ITEMS[s.id];
+        c.innerHTML = icon(s.id) + (s.n > 1 ? `<b>${s.n}</b>` : '') + (s.d != null ? `<i class="dur"><i style="width:${s.d / d.durability * 100}%"></i></i>` : '');
+      }
+      c.onclick = () => onTap(i, s);
+      g.appendChild(c);
+    });
+    return g;
+  },
+  openInventory(sel = -1) {
+    const b = this.open('inv', `Backpack <small>${S.inv.filter(Boolean).length}/${S.inv.length}</small>`, sel);
+    b.appendChild(this.slotGrid(S.inv, i => this.openInventory(S.inv[i] ? i : -1), sel));
+    const s = S.inv[sel];
+    const info = el('div', 'info');
+    if (s) {
+      const d = ITEMS[s.id];
+      info.innerHTML = `<div class="ititle">${icon(s.id)}<div><b>${d.name}</b>${s.n > 1 ? ' x' + s.n : ''}<br><small>${d.desc || ''}</small></div></div>` +
+        (d.durability ? `<p>Durability: ${s.d} / ${d.durability} uses</p>` : '') +
+        (d.weapon ? `<p>Damage: ${d.weapon}${d.tool ? ` · ${d.tool === 'axe' ? 'Chopping' : 'Mining'} power: ${d.power}x` : ''}</p>` : '');
+      const row = el('div', 'row');
+      if (d.food || d.heal) { const e = el('button', 'btn', d.food ? 'Eat' : 'Use'); e.onclick = () => { this.consume(sel); this.openInventory(S.inv[sel] ? sel : -1); }; row.appendChild(e); }
+      const dr = el('button', 'btn ghost', 'Throw away'); dr.onclick = () => { if (confirm(`Throw away ${d.name}${s.n > 1 ? ' x' + s.n : ''}?`)) { S.inv[sel] = null; save(); this.openInventory(-1); this.refresh(); } };
+      row.appendChild(dr); info.appendChild(row);
+    } else info.innerHTML = `<p class="muted">Tap an item to see it. Tools and weapons are used automatically: the best axe for trees, the best pickaxe for rocks and wrecks, the strongest weapon for zombies.</p>
+      <p class="muted">Zombies slain: ${S.stats.kills} · Things crafted: ${S.stats.crafted}</p>`;
+    b.appendChild(info);
+  },
+  consume(i) {
+    const s = S.inv[i]; if (!s) return; const d = ITEMS[s.id]; const v = d.food || d.heal; if (!v) return;
+    if (S.hp >= S.maxHp) { this.toast('You are already at full health.'); return; }
+    S.hp = Math.min(S.maxHp, S.hp + v); s.n--; if (s.n <= 0) S.inv[i] = null;
+    this.toast(`+${v} health`); save(); this.refresh();
+  },
+  quickEat() {
+    const missing = S.maxHp - S.hp;
+    if (missing <= 0) { this.toast('You are already at full health.'); return; }
+    let best = -1, bestV = 0;
+    S.inv.forEach((s, i) => { if (!s) return; const v = ITEMS[s.id].food || ITEMS[s.id].heal || 0; if (!v) return;
+      const score = v <= missing ? v : -v; if (best < 0 || score > bestV) { best = i; bestV = score; } });
+    if (best < 0) { this.toast('No food. Pick berries or cook mushrooms.'); return; }
+    this.consume(best);
+  },
+
+  // ---------- crafting ----------
+  openCraft(filter = 'all') {
+    const b = this.open('craft', 'Crafting', filter);
+    this._jobCount = S.jobs.length;
+    if (S.jobs.length) {
+      const q = el('div', 'queue');
+      q.appendChild(el('h3', null, 'In progress'));
+      const sorted = [...S.jobs].sort((a, b) => a.endAt - b.endAt);
+      for (const j of sorted) {
+        const r = el('div', 'job'); r.dataset.end = j.endAt; r.dataset.dur = j.dur;
+        r.innerHTML = `${icon(j.out)}<div class="grow"><b>${ITEMS[j.out].name}${j.n > 1 ? ' x' + j.n : ''}</b> <small>${STATION_NAMES[j.station]}</small><div class="bar"><i></i></div></div><span class="tleft"></span>`;
+        const rb = el('button', 'btn small rush'); rb.onclick = () => { if (rushJob(j)) { save(); scene().tick(); this.openCraft(filter); } }; r.appendChild(rb);
+        q.appendChild(r);
+      }
+      b.appendChild(q);
+    }
+    const tabs = el('div', 'tabs');
+    for (const [k, n] of [['all', 'All'], ['hand', 'By hand'], ['workbench', 'Workbench'], ['campfire', 'Campfire'], ['furnace', 'Furnace']]) {
+      const t = el('button', 'tab' + (k === filter ? ' on' : ''), n); t.onclick = () => this.openCraft(k); tabs.appendChild(t);
+    }
+    b.appendChild(tabs);
+    RECIPES.forEach((r, ri) => {
+      const st = r.station || 'hand'; if (filter !== 'all' && filter !== st) return;
+      const d = ITEMS[r.out];
+      const row = el('div', 'recipe');
+      let why = '';
+      if (r.station && !stationBuilt(r.station)) why = `Build a ${STATION_NAMES[r.station]} at home`;
+      else if (r.station && S.map !== 'home') why = 'Go home to use it';
+      else if (!has(r.needs)) why = 'Missing materials';
+      row.innerHTML = `${icon(r.out)}<div class="grow"><b>${d.name}${r.count > 1 ? ' x' + r.count : ''}</b> <small class="tag">${STATION_NAMES[st]} · ${fmt(r.time)}</small><div class="needs">${needsHtml(r.needs)}</div>${why ? `<small class="why">${why}</small>` : ''}</div>`;
+      const btn = el('button', 'btn', 'Craft'); btn.disabled = !canCraft(r);
+      btn.onclick = () => { const ok = queueCraft(ri); if (ok === 'full') this.toast('That queue is full.'); else if (ok) { this.toast(`Started: ${d.name}`); save(); } this.openCraft(filter); this.refresh(); };
+      row.appendChild(btn); b.appendChild(row);
+    });
+    this.updateTimers();
+  },
+
+  // ---------- building ----------
+  openBuild() {
+    if (S.map !== 'home') { this.toast('You can only build at home.'); return; }
+    const b = this.open('build', 'Build');
+    b.appendChild(el('p', 'muted', 'Pick something, then walk to aim it inside the base area and press the action button to place it. Construction takes real time and keeps going while the game is closed.'));
+    for (const [type, d] of Object.entries(BUILDINGS)) {
+      const key = d.floor ? 'b_floor' : d.wall ? d.wall : d.garden ? 'b_garden2' : 'b_' + type;
+      const built = S.buildings.filter(x => x.type === type).length;
+      const row = el('div', 'recipe');
+      row.innerHTML = `<img class="ico big" src="${textureIcon(scene(), key)}"><div class="grow"><b>${d.name}</b> <small class="tag">${fmt(d.time)}${d.max ? ` · ${built}/${d.max}` : ''}</small><br><small>${d.desc}</small><div class="needs">${needsHtml(d.cost)}</div></div>`;
+      const btn = el('button', 'btn', 'Build'); btn.disabled = !has(d.cost) || (d.max && built >= d.max);
+      btn.onclick = () => { this.close(); scene().startPlacement(type); $('#place-bar').classList.add('on'); $('#place-name').textContent = d.name; };
+      row.appendChild(btn); b.appendChild(row);
+    }
+  },
+  placementEnded() { $('#place-bar').classList.remove('on'); },
+
+  openBuilding(bld) {
+    const d = BUILDINGS[bld.type];
+    const b = this.open('building', d.name, bld);
+    const now = Date.now();
+    if (bld.doneAt > now) {
+      const r = el('div', 'job'); r.dataset.end = bld.doneAt; r.dataset.dur = d.time * 1000;
+      r.innerHTML = `<div class="grow"><b>Under construction</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
+      const rb = el('button', 'btn small rush'); rb.onclick = () => { const c = rushCost(bld.doneAt); if (S.cogs >= c) { S.cogs -= c; bld.doneAt = Date.now(); save(); scene().tick(); this.close(); } };
+      r.appendChild(rb); b.appendChild(r);
+      b.appendChild(el('p', 'muted', `Cogs finish timers instantly: 1 cog per ${RUSH_SECONDS_PER_COG} seconds left. Find them in crates, wrecks and on zombies.`));
+    } else if (d.station) {
+      b.appendChild(el('p', null, d.desc));
+      const o = el('button', 'btn wide', `Open ${d.name} recipes`); o.onclick = () => this.openCraft(d.station); b.appendChild(o);
+    } else if (d.storage) {
+      b.appendChild(el('p', 'muted', 'Tap an item to move it between your backpack and the chest.'));
+      b.appendChild(el('h3', null, 'Chest'));
+      b.appendChild(this.slotGrid(bld.store, i => { const s = bld.store[i]; if (!s) return; const left = s.d != null ? (S.inv.indexOf(null) >= 0 ? (S.inv[S.inv.indexOf(null)] = s, 0) : 1) : addItem(s.id, s.n); if (s.d != null) { if (!left) bld.store[i] = null; } else if (left) s.n = left; else bld.store[i] = null; if (left) this.toast('Backpack full.'); save(); this.refresh(); this.openBuilding(bld); }));
+      b.appendChild(el('h3', null, 'Backpack'));
+      b.appendChild(this.slotGrid(S.inv, i => { const s = S.inv[i]; if (!s) return; let left; if (s.d != null) { const k = bld.store.indexOf(null); if (k >= 0) { bld.store[k] = s; left = 0; } else left = 1; } else left = addItem(s.id, s.n, bld.store); if (s.d != null) { if (!left) S.inv[i] = null; } else if (left) s.n = left; else S.inv[i] = null; if (left) this.toast('Chest full.'); save(); this.refresh(); this.openBuilding(bld); }));
+      const all = el('button', 'btn wide', 'Store all resources'); all.onclick = () => { S.inv.forEach((s, i) => { if (!s || s.d != null || ITEMS[s.id].food || ITEMS[s.id].heal) return; const left = addItem(s.id, s.n, bld.store); if (left) s.n = left; else S.inv[i] = null; }); save(); this.refresh(); this.openBuilding(bld); };
+      b.appendChild(all);
+    } else if (d.garden) {
+      const G = d.garden;
+      if (!bld.plantedAt) {
+        b.appendChild(el('p', null, `Plant ${ITEMS[G.seed].name} (1) to grow food. Takes ${fmt(G.grow)}, even while the game is closed.`));
+        const p = el('button', 'btn wide', `Plant ${ITEMS[G.seed].name} (you have ${count(G.seed)})`); p.disabled = count(G.seed) < 1;
+        p.onclick = () => { take({ [G.seed]: 1 }); bld.plantedAt = Date.now(); save(); scene().drawBuilding(bld); this.refresh(); this.openBuilding(bld); };
+        b.appendChild(p);
+        if (count(G.seed) < 1) b.appendChild(el('p', 'muted', 'Berry seeds sometimes drop from berry bushes.'));
+      } else if (now - bld.plantedAt < G.grow * 1000) {
+        const r = el('div', 'job'); r.dataset.end = bld.plantedAt + G.grow * 1000; r.dataset.dur = G.grow * 1000;
+        r.innerHTML = `<div class="grow"><b>Growing</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
+        const rb = el('button', 'btn small rush'); rb.onclick = () => { const c = rushCost(bld.plantedAt + G.grow * 1000); if (S.cogs >= c) { S.cogs -= c; bld.plantedAt = Date.now() - G.grow * 1000; save(); scene().drawBuilding(bld); this.openBuilding(bld); this.refresh(); } };
+        r.appendChild(rb); b.appendChild(r);
+      } else {
+        const h = el('button', 'btn wide', 'Harvest'); h.onclick = () => {
+          const got = [];
+          for (const [k, [a, z]] of Object.entries(G.harvest)) { const n = a + Math.floor(Math.random() * (z - a + 1)); const left = addItem(k, n); got.push(`${n - left} ${ITEMS[k].name}`); }
+          bld.plantedAt = null; save(); scene().drawBuilding(bld); this.toast('Harvested ' + got.join(', ')); this.refresh(); this.openBuilding(bld);
+        };
+        b.appendChild(h);
+      }
+    } else b.appendChild(el('p', null, d.desc));
+
+    const dem = el('button', 'btn ghost wide', 'Demolish (get half the materials back)');
+    dem.onclick = () => {
+      if (bld.store && bld.store.some(Boolean)) { this.toast('Empty the chest first.'); return; }
+      if (!confirm(`Demolish this ${d.name}?`)) return;
+      for (const [k, n] of Object.entries(d.cost)) addItem(k, Math.floor(n / 2));
+      S.buildings.splice(S.buildings.indexOf(bld), 1); scene().removeBuilding(bld); save(); this.close(); this.refresh();
+    };
+    b.appendChild(dem);
+    this.updateTimers();
+  },
+
+  // ---------- death bags ----------
+  openBag(bag) {
+    const b = this.open('bag', 'Your lost backpack', bag);
+    const store = bag.items;
+    b.appendChild(this.slotGrid(store.concat(new Array(Math.max(0, 24 - store.length)).fill(null)).slice(0, Math.max(24, store.length)), () => {}));
+    const t = el('button', 'btn wide', 'Take all'); t.onclick = () => {
+      for (let i = store.length - 1; i >= 0; i--) {
+        const s = store[i]; if (!s) continue;
+        if (s.d != null) { const k = S.inv.indexOf(null); if (k >= 0) { S.inv[k] = s; store.splice(i, 1); } }
+        else { const left = addItem(s.id, s.n); if (left) s.n = left; else store.splice(i, 1); }
+      }
+      if (!store.length) { S.bags.splice(S.bags.indexOf(bag), 1); scene().renderBags(); this.close(); this.toast('Got everything back!'); }
+      else { this.toast('Backpack full. Some items are still in the bag.'); this.openBag(bag); }
+      save(); this.refresh();
+    };
+    b.appendChild(t);
+  },
+
+  // ---------- travel ----------
+  openTravel() {
+    const b = this.open('travel', 'Travel');
+    b.appendChild(el('p', 'muted', 'Travel is free. Resources and zombies come back each time you enter an area.'));
+    for (const id of MAP_ORDER) {
+      if (id === S.map) continue; const m = MAPS[id];
+      const row = el('div', 'recipe');
+      const bags = S.bags.filter(x => x.map === id).length;
+      row.innerHTML = `<div class="tier t${m.tier}">${m.tier ? 'T' + m.tier : '⌂'}</div><div class="grow"><b>${m.name}</b>${bags ? ' <small class="why">your lost bag is here</small>' : ''}<br><small>${m.desc}</small></div>`;
+      const go = el('button', 'btn', 'Go'); go.onclick = () => { this.close(); scene().travel(id); };
+      row.appendChild(go); b.appendChild(row);
+    }
+  },
+
+  // ---------- death ----------
+  showDeath(hadItems, mapName) {
+    const b = this.open('death', 'You went down');
+    b.appendChild(el('p', null, hadItems ? `Everything you carried is in a bag where you fell in <b>${mapName}</b>. Nothing can take it. Go back and pick it up.` : 'You had nothing on you, so nothing was lost.'));
+    b.appendChild(el('p', 'muted', 'You keep your cogs, your base, your chest and your crafting jobs.'));
+    const w = el('button', 'btn wide', 'Wake up at home'); w.onclick = () => { this.close(); scene().respawnHome(); };
+    b.appendChild(w);
+    $('#panel .close').style.display = 'none';
+  },
+
+  // ---------- menu / saves ----------
+  openMenu() {
+    const b = this.open('menu', 'Menu');
+    const sv = el('button', 'btn wide', 'Save now'); sv.onclick = () => { scene().savePos(); this.toast('Saved.'); }; b.appendChild(sv);
+    b.appendChild(el('h3', null, 'Move your save to another phone'));
+    b.appendChild(el('p', 'muted', 'Export makes a save code. Copy it (or download the file), send it to yourself, then use Import on the other phone.'));
+    const ex = el('button', 'btn wide', 'Export save'); b.appendChild(ex);
+    const ta = el('textarea'); ta.placeholder = 'Your save code appears here, or paste a code here to import.'; b.appendChild(ta);
+    const row = el('div', 'row'); b.appendChild(row);
+    const cp = el('button', 'btn', 'Copy'); const dl = el('button', 'btn', 'Download file'); const im = el('button', 'btn', 'Import pasted code'); const fl = el('button', 'btn', 'Import file');
+    row.append(cp, dl, im, fl);
+    ex.onclick = () => { scene().savePos(); ta.value = exportCode(); ta.select(); };
+    cp.onclick = async () => { if (!ta.value) ta.value = exportCode(); try { await navigator.clipboard.writeText(ta.value); this.toast('Copied!'); } catch { ta.select(); document.execCommand('copy'); this.toast('Copied.'); } };
+    dl.onclick = () => { const code = exportCode(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = `scrapstead-save-${new Date().toISOString().slice(0, 10)}.txt`; document.body.appendChild(a); a.click(); a.remove(); };
+    const doImport = text => { try { if (!confirm('Replace your current progress with this save?')) return; importCode(text); location.reload(); } catch (e) { alert('Could not import: ' + e.message); } };
+    im.onclick = () => doImport(ta.value);
+    fl.onclick = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.txt,.json,text/plain'; f.onchange = async () => { const t = await f.files[0].text(); doImport(t); }; f.click(); };
+    b.appendChild(el('h3', null, 'Help'));
+    const h = el('button', 'btn wide ghost', 'How to play'); h.onclick = () => this.showIntro(); b.appendChild(h);
+    const inst = el('button', 'btn wide ghost', 'Install on your phone'); inst.onclick = () => this.showInstall(); b.appendChild(inst);
+    b.appendChild(el('h3', null, 'Danger zone'));
+    const rs = el('button', 'btn wide danger', 'Start over (delete progress)'); rs.onclick = () => { if (confirm('Delete ALL progress? Export first if unsure.') && confirm('Really delete everything?')) { wipeSave(); window.SCENE = null; location.reload(); } }; b.appendChild(rs);
+    b.appendChild(el('p', 'muted small', 'Scrapstead · personal build, no ads, no purchases. All art drawn in code. Engine: Phaser (MIT license).'));
+  },
+  showIntro() {
+    const b = this.open('intro', 'Welcome to Scrapstead');
+    b.innerHTML += `<ul class="help">
+      <li><b>Move</b> by dragging anywhere on the left side of the screen.</li>
+      <li><b>Action button</b> (bottom right) chops, mines, gathers, attacks and opens things. Hold it to keep going.</li>
+      <li><b>Craft</b> a stone axe and pickaxe first. They work twice as fast and last for hundreds of uses.</li>
+      <li><b>Build</b> a workbench, campfire, furnace, chests and garden beds at home. Timers run in real time, even when the game is closed.</li>
+      <li><b>Cogs</b> (top right) finish any timer instantly. You find them in crates, wrecks and on zombies.</li>
+      <li><b>Travel</b> from the signpost. Pine Hollow is calm, Ashgrove Street is dangerous but has scrap and tech.</li>
+      <li><b>If you fall</b>, your backpack stays where you died. Nothing can take it. You keep your base and cogs.</li>
+      <li>The game saves by itself. Use Menu → Export save to move to another phone.</li></ul>`;
+    const ok = el('button', 'btn wide', "Let's go"); ok.onclick = () => this.close(); b.appendChild(ok);
+  },
+  showInstall() {
+    const b = this.open('install', 'Install on your phone');
+    b.innerHTML += `<h3>iPhone (Safari)</h3><ol class="help"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Tap <b>Add to Home Screen</b>, then Add.</li><li>Start the game from the new icon. It runs fullscreen and works offline.</li></ol>
+      <h3>Android (Chrome)</h3><ol class="help"><li>Open this page in Chrome.</li><li>Tap the ⋮ menu.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>
+      <p class="muted">Each phone keeps its own save. Use Export / Import in the menu to move your progress.</p>`;
+  },
+};

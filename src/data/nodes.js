@@ -1,0 +1,32 @@
+// GATHERABLE THINGS in the world (trees, rocks, wrecks, crates...).
+//   hp     : hits needed with bare hands (power 1). Tools with power 2 need half.
+//   tool   : which tool speeds it up ('axe' or 'pick'); null = hands are fine
+//   handsOk: false = you need the right tool
+//   hit    : drops on every hit  [item, min, max, chance(0-1, optional)]
+//   done   : extra drops when it breaks
+//   solid  : blocks walking; body = [width, height] of the blocker in world units
+//   textures: one is picked at random
+//   'cogs' in a drop list goes straight to your wallet.
+
+export const NODES = {
+  tree:     { name: 'Tree', textures: ['tree_oak', 'tree_oak2', 'tree_pine'], hp: 8, tool: 'axe',
+              hit: [['wood', 1, 2]], done: [['wood', 2, 3]], solid: true, body: [28, 18] },
+  deadtree: { name: 'Dead tree', textures: ['tree_dead'], hp: 5, tool: 'axe',
+              hit: [['wood', 1, 1]], done: [['wood', 2, 3]], solid: true, body: [24, 16] },
+  rock:     { name: 'Rock', textures: ['rock', 'rock2'], hp: 10, tool: 'pick',
+              hit: [['stone', 1, 2]], done: [['stone', 2, 3], ['scrap', 1, 1, 0.15]], solid: true, body: [64, 30] },
+  bush:     { name: 'Berry bush', textures: ['bush'], hp: 3, tool: null,
+              hit: [['fiber', 1, 2], ['berries', 0, 1]], done: [['berries', 1, 3], ['berry_seeds', 1, 1, 0.5]], solid: false },
+  shrub:    { name: 'Shrub', textures: ['shrub'], hp: 2, tool: null,
+              hit: [['fiber', 1, 2]], done: [['fiber', 1, 2]], solid: false },
+  mushrooms:{ name: 'Mushrooms', textures: ['mushrooms'], hp: 1, tool: null,
+              hit: [], done: [['mushroom', 1, 3]], solid: false },
+  crate:    { name: 'Supply crate', textures: ['crate'], hp: 3, tool: null,
+              hit: [], done: [['cloth', 1, 3, 0.8], ['canned_food', 1, 1, 0.35], ['rope', 1, 2, 0.3], ['scrap', 1, 3, 0.4], ['cogs', 2, 6, 0.7], ['bandage', 1, 1, 0.15]], solid: true, body: [56, 34] },
+  barrel:   { name: 'Rusty barrel', textures: ['barrel'], hp: 4, tool: 'pick',
+              hit: [['scrap', 1, 1]], done: [['scrap', 1, 2], ['cogs', 1, 4, 0.6]], solid: true, body: [38, 24] },
+  car:      { name: 'Wrecked car', textures: ['car_blue', 'car_red', 'car_white'], hp: 24, tool: 'pick',
+              hit: [['scrap', 1, 2], ['cloth', 1, 1, 0.1]], done: [['scrap', 4, 7], ['cogs', 3, 8], ['parts', 1, 1, 0.2]], solid: true, body: [190, 56] },
+  drone:    { name: 'Crashed drone', textures: ['drone'], hp: 20, tool: 'pick', handsOk: false,
+              hit: [['scrap', 1, 1], ['parts', 0, 1]], done: [['parts', 2, 4], ['cogs', 5, 12], ['metal', 1, 2, 0.4]], solid: true, body: [110, 40] },
+};
