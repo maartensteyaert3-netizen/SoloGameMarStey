@@ -265,14 +265,14 @@ export function wallTex(scene, style, mask) {
   const S = WALL_STYLES[style]; const HT = 60, A = 21, B = 43;
   seed = 500 + mask * 7 + style.length;
   makeTex(scene, key, 64, 124, c => {
-    const piece = (x1, x2, g1, g2, face) => {
+    const piece = (x1, x2, g1, g2, face, lip = true) => {
       // cap (top surface) sits HT above the ground footprint, which maps to texture y = g
       c.fillStyle = S[0]; c.fillRect(x1, g1, x2 - x1, g2 - g1);
       if (style === 'wood') { c.fillStyle = shade(S[0], 12); for (let x = x1 + 2; x < x2 - 2; x += 7) c.fillRect(x, g1 + 1, 4, g2 - g1 - 2); }
       speckle(c, x1, g1, x2 - x1, g2 - g1, (x2 - x1) * (g2 - g1) / 40, [shade(S[0], -14), shade(S[0], 12)]);
       if (!face) return;
       const y0 = g2, y1 = g2 + HT;
-      c.fillStyle = shade(S[0], -26); c.fillRect(x1, y0 - 2, x2 - x1, 2);
+      if (lip) { c.fillStyle = shade(S[0], -26); c.fillRect(x1, y0 - 2, x2 - x1, 2); }
       c.fillStyle = S[1]; c.fillRect(x1, y0, x2 - x1, HT);
       if (style === 'wood') { c.fillStyle = S[2]; for (let y = y0 + 10; y < y1; y += 10) c.fillRect(x1, y, x2 - x1, 2); c.fillStyle = shade(S[1], 14); for (let y = y0 + 3; y < y1; y += 10) c.fillRect(x1, y, x2 - x1, 2); }
       else { c.strokeStyle = S[2]; c.lineWidth = 1.2; for (let y = y0, r = 0; y < y1; y += 14, r++) for (let x = (r % 2) * 10 - 20; x < 64; x += 20) { const lx = Math.max(x, x1), rx = Math.min(x + 19, x2); if (rx > lx) c.strokeRect(lx + 0.5, y + 0.5, rx - lx, Math.min(13, y1 - y - 1)); } }
@@ -282,7 +282,7 @@ export function wallTex(scene, style, mask) {
     if (mask & 8) piece(0, A, A, B, true);
     if (mask & 2) piece(B, 64, A, B, true);
     piece(A, B, A, B, !(mask & 4));
-    if (mask & 4) piece(A, B, B, 64, true);
+    if (mask & 4) piece(A, B, B, 64, true, false); // no dark edge here: the wall below continues the line
     // soft side shading on vertical runs
     if (mask & 5) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(B - 2, (mask & 1) ? 0 : A, 2, ((mask & 4) ? 64 : B) - ((mask & 1) ? 0 : A)); }
   });
