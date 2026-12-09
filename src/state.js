@@ -11,7 +11,7 @@ export function newState() {
   const inv = new Array(BAG_SLOTS).fill(null);
   return {
     v: 1, hp: 100, maxHp: 100, cogs: 10, map: 'home', pos: null,
-    inv, buildings: [], jobs: [], bags: [], nextId: 1, cut: {},
+    inv, buildings: [], jobs: [], bags: [], nextId: 1, cut: {}, equip: { head: null, body: null, feet: null, ranged: null },
     stats: { kills: 0, gathered: 0, crafted: 0 }, seenIntro: false, created: Date.now(),
   };
 }
@@ -65,6 +65,27 @@ export function wear(slot) {
   s.d -= 1;
   if (s.d <= 0) { S.inv[slot] = null; return ITEMS[s.id].name; }
   return null;
+}
+
+// ---------- equipment (armor + ranged weapon) ----------
+export const EQUIP_SLOTS = { head: 'Head', body: 'Body', feet: 'Feet', ranged: 'Ranged' };
+export function slotFor(id) { const d = ITEMS[id]; return d.armor ? d.armor.slot : d.ranged ? 'ranged' : null; }
+export function equip(i) {
+  const s = S.inv[i]; if (!s) return false; const slot = slotFor(s.id); if (!slot) return false;
+  const old = S.equip[slot]; S.equip[slot] = s; S.inv[i] = old || null; return true;
+}
+export function unequip(slot) {
+  const s = S.equip[slot]; if (!s) return true; const k = S.inv.indexOf(null); if (k < 0) return false;
+  S.inv[k] = s; S.equip[slot] = null; return true;
+}
+export function armorReduce() {
+  let r = 0; for (const k of ['head', 'body', 'feet']) { const s = S.equip[k]; if (s) r += ITEMS[s.id].armor.reduce; }
+  return Math.min(0.75, r);
+}
+// use up one point of durability on an equipped item; returns the name if it broke
+export function wearEquip(slot) {
+  const s = S.equip[slot]; if (!s || s.d == null) return null;
+  s.d -= 1; if (s.d <= 0) { S.equip[slot] = null; return ITEMS[s.id].name; } return null;
 }
 
 // ---------- crafting jobs ----------

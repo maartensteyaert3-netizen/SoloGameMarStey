@@ -114,6 +114,19 @@ function drawHuman(c, f, opt) {
   if (opt.torn) { c.fillStyle = opt.torn; for (let k = 0; k < 5; k++) c.fillRect(cx - 12 + rnd() * 22, 26 + rnd() * 16, rr(2, 4), rr(2, 4)); }
 }
 
+function drawBoar(c, f) {
+  const leg = f === 1 ? 2 : f === 2 ? -2 : 0;
+  shadow(c, 32, 43, 24, 5);
+  c.fillStyle = '#3a2a1e'; for (const [x, o] of [[16, leg], [24, -leg], [40, leg], [48, -leg]]) c.fillRect(x + o, 32, 5, 11);
+  c.fillStyle = '#5a4030'; rrect(c, 8, 14, 44, 22, 10); c.fill();
+  c.fillStyle = '#4a3226'; c.fillRect(12, 12, 30, 5); for (let k = 0; k < 8; k++) c.fillRect(12 + k * 4, 9 + (k % 2) * 2, 2, 5);
+  c.fillStyle = '#5a4030'; rrect(c, 44, 16, 16, 16, 6); c.fill();
+  c.fillStyle = '#7a5a4a'; rrect(c, 54, 22, 8, 8, 3); c.fill(); ell(c, 59, 26, 1, 1, '#2a1a10');
+  c.fillStyle = '#e8e0d0'; c.fillRect(52, 29, 3, 4);
+  ell(c, 50, 21, 1.6, 1.6, '#1a1210'); c.fillStyle = '#4a3226'; c.beginPath(); c.moveTo(46, 16); c.lineTo(49, 10); c.lineTo(51, 17); c.fill();
+  c.fillStyle = '#3a2a1e'; c.fillRect(6, 18, 4, 2);
+}
+
 // ---------- world objects ----------
 function drawOak(c, w, h, variant) {
   const cx = w / 2;
@@ -225,7 +238,7 @@ function drawDrone(c, w, h) {
   speckle(c, w / 2 - 30, h / 2 - 18, 60, 32, 40, ['#22282a', '#6a7478', '#3a2a1a']);
   for (let k = 0; k < 8; k++) { c.fillStyle = pick(['#5a646a', '#3a4246', '#44e0e0']); c.fillRect(rr(4, w - 8), rr(h - 26, h - 6), rr(2, 4), rr(1, 3)); }
 }
-const WALL_STYLES = { concrete: ['#8a857a', '#6e695f', '#5c574e'], brick: ['#8a6a5a', '#7a4a3a', '#5e3a2e'], cabin: ['#7a6248', '#5e4630', '#4a3624'],
+const WALL_STYLES = { fence: ['#8a6a44', '#6a5034', '#503a24'], concrete: ['#8a857a', '#6e695f', '#5c574e'], brick: ['#8a6a5a', '#7a4a3a', '#5e3a2e'], cabin: ['#7a6248', '#5e4630', '#4a3624'],
   wood: ['#8a6a44', '#6a5034', '#503a24'], stone: ['#8a8a84', '#6a6a64', '#54544e'] };
 function drawWall(c, w, h, style) {
   // block: cap (top) 0..52, face 52..112 (logical 64x112)
@@ -264,6 +277,7 @@ export function wallTex(scene, style, mask) {
   if (scene.textures.exists(key)) return key;
   const S = WALL_STYLES[style]; const HT = 60, A = 21, B = 43;
   seed = 500 + mask * 7 + style.length;
+  if (style === 'fence') { makeTex(scene, key, 64, 124, c => drawFence(c, mask)); return key; }
   makeTex(scene, key, 64, 124, c => {
     const piece = (x1, x2, g1, g2, face, lip = true) => {
       // cap (top surface) sits HT above the ground footprint, which maps to texture y = g
@@ -287,6 +301,17 @@ export function wallTex(scene, style, mask) {
     if (mask & 5) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(B - 2, (mask & 1) ? 0 : A, 2, ((mask & 4) ? 64 : B) - ((mask & 1) ? 0 : A)); }
   });
   return key;
+}
+function drawFence(c, mask) {
+  // ground point (x, g) sits at texture y = g + 60; rails at two heights above it
+  const post = (x, g) => { shadow(c, x + 2, g + 61, 5, 2, 0.3); c.fillStyle = '#5a4028'; c.fillRect(x - 3, g + 60 - 30, 6, 30); c.fillStyle = '#8a6a44'; c.fillRect(x - 3, g + 60 - 32, 6, 4); };
+  const railH = (x1, x2, g) => { for (const hgt of [24, 12]) { c.fillStyle = '#7a5a38'; c.fillRect(x1, g + 60 - hgt, x2 - x1, 4); c.fillStyle = '#4a3420'; c.fillRect(x1, g + 60 - hgt + 4, x2 - x1, 1); } };
+  const railV = (g1, g2, x) => { for (const hgt of [24, 12]) { c.fillStyle = '#7a5a38'; c.fillRect(x - 2, g1 + 60 - hgt, 4, g2 - g1); } };
+  if (mask & 1) railV(0, 32, 32);
+  if (mask & 8) railH(0, 32, 32);
+  if (mask & 2) railH(32, 64, 32);
+  post(32, 32);
+  if (mask & 4) railV(32, 64, 32);
 }
 // Doors sit in a wall line. dir 'h' = in a left-right wall, 'v' = in an up-down wall.
 export function doorTex(scene, dir, open) {
@@ -428,6 +453,26 @@ const ICON = {
   bandage(c) { c.fillStyle = '#e8e0d0'; rrect(c, 8, 16, 32, 16, 6); c.fill(); c.fillStyle = '#c83a3a'; c.fillRect(21, 18, 6, 12); c.fillRect(18, 21, 12, 6); },
   berry_seeds(c) { for (let k = 0; k < 9; k++) ell(c, 14 + (k % 3) * 9 + rr(-2, 2), 16 + Math.floor(k / 3) * 9 + rr(-2, 2), 3, 2.2, '#5a3a2a'); },
   cogs(c) { gear(c, 24, 24, 15, '#c8a84a'); },
+  iron_ore(c) { ell(c, 24, 28, 16, 12, '#6e6c66'); for (const [x, y] of [[18, 24], [28, 30], [30, 22], [20, 33]]) ell(c, x, y, 3, 2.5, '#c8783a'); },
+  leather(c) { c.fillStyle = '#8a5a3a'; c.beginPath(); c.moveTo(10, 12); c.quadraticCurveTo(24, 6, 38, 12); c.lineTo(42, 34); c.quadraticCurveTo(24, 42, 8, 34); c.closePath(); c.fill(); c.strokeStyle = '#5a3a20'; c.setLineDash([2, 2]); c.strokeRect(14, 15, 22, 18); c.setLineDash([]); },
+  herbs(c) { c.strokeStyle = '#4a6030'; c.lineWidth = 2; c.beginPath(); c.moveTo(24, 42); c.lineTo(24, 14); c.stroke(); for (const [x, y, a] of [[18, 20, -0.6], [30, 18, 0.6], [17, 30, -0.6], [31, 28, 0.6]]) { c.save(); c.translate(x, y); c.rotate(a); ell(c, 0, 0, 7, 3.5, '#6a9a5a'); c.restore(); } },
+  water(c) { c.fillStyle = '#8a9aa8'; rrect(c, 14, 10, 20, 32, 5); c.fill(); c.fillStyle = '#5a8ab8'; c.fillRect(16, 20, 16, 20); c.fillStyle = '#4a3624'; c.fillRect(18, 6, 12, 6); },
+  power_cell(c) { c.fillStyle = '#2a2e30'; rrect(c, 12, 10, 24, 32, 4); c.fill(); c.fillStyle = '#44e0e0'; c.fillRect(16, 16, 16, 20); c.fillStyle = '#5a6066'; c.fillRect(19, 6, 10, 5); c.fillStyle = '#e0ffff'; c.fillRect(22, 20, 4, 12); },
+  arrow(c) { for (const o of [-5, 0, 5]) { c.save(); c.translate(24 + o, 24); c.rotate(-0.8); c.fillStyle = '#8a6a44'; c.fillRect(-18, -1, 32, 2); c.fillStyle = '#c0c8d0'; c.beginPath(); c.moveTo(20, 0); c.lineTo(13, -4); c.lineTo(13, 4); c.fill(); c.fillStyle = '#e8e0d0'; c.fillRect(-20, -3, 6, 2); c.fillRect(-20, 1, 6, 2); c.restore(); } },
+  raw_meat(c) { ell(c, 24, 26, 15, 11, '#b04a4a'); ell(c, 20, 23, 6, 4, '#d07070'); c.fillStyle = '#e8e0d0'; c.fillRect(34, 24, 9, 4); ell(c, 44, 26, 3, 3, '#e8e0d0'); },
+  grilled_meat(c) { ell(c, 24, 26, 15, 11, '#7a3a1a'); c.strokeStyle = '#3a1a0a'; c.lineWidth = 2; for (const x of [16, 24, 32]) { c.beginPath(); c.moveTo(x - 4, 18); c.lineTo(x + 4, 34); c.stroke(); } c.fillStyle = '#e8e0d0'; c.fillRect(34, 24, 9, 4); },
+  meat_stew(c) { ell(c, 24, 28, 17, 10, '#3a3a3a'); ell(c, 24, 25, 15, 7, '#6a3a1a'); ell(c, 19, 24, 3, 2, '#9a4a2a'); ell(c, 28, 26, 3, 2, '#c8a070'); c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(18, 8, 2, 8); c.fillRect(26, 6, 2, 9); },
+  berry_jam(c) { c.fillStyle = '#c8c0b0'; rrect(c, 14, 14, 20, 26, 4); c.fill(); c.fillStyle = '#a02a4a'; c.fillRect(16, 20, 16, 18); c.fillStyle = '#c8a84a'; c.fillRect(13, 10, 22, 6); },
+  herbal_tea(c) { c.fillStyle = '#d8d0c0'; rrect(c, 12, 16, 22, 22, 5); c.fill(); c.strokeStyle = '#d8d0c0'; c.lineWidth = 3; c.beginPath(); c.arc(35, 26, 5, -1.2, 1.2); c.stroke(); ell(c, 23, 18, 10, 3, '#7a9a4a'); c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(19, 4, 2, 9); c.fillRect(26, 6, 2, 8); },
+  crowbar(c) { c.strokeStyle = '#a03a2a'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(12, 40); c.lineTo(34, 10); c.quadraticCurveTo(38, 4, 42, 10); c.stroke(); },
+  spear(c) { c.strokeStyle = '#7a5a3a'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(8, 42); c.lineTo(36, 14); c.stroke(); c.fillStyle = '#8c8a84'; c.beginPath(); c.moveTo(44, 4); c.lineTo(32, 12); c.lineTo(38, 18); c.closePath(); c.fill(); c.fillStyle = '#b09a6a'; c.fillRect(31, 15, 5, 5); },
+  bow(c) { c.strokeStyle = '#7a5a3a'; c.lineWidth = 3.5; c.beginPath(); c.arc(14, 24, 20, -1.2, 1.2); c.stroke(); c.strokeStyle = '#e8e0d0'; c.lineWidth = 1; c.beginPath(); c.moveTo(21.2, 5.4); c.lineTo(21.2, 42.6); c.stroke(); },
+  cloth_hood(c) { c.fillStyle = '#9a8f78'; c.beginPath(); c.moveTo(10, 40); c.quadraticCurveTo(8, 8, 24, 8); c.quadraticCurveTo(40, 8, 38, 40); c.closePath(); c.fill(); ell(c, 24, 28, 8, 10, '#3a3228'); },
+  padded_jacket(c) { c.fillStyle = '#7a7058'; c.beginPath(); c.moveTo(14, 10); c.lineTo(34, 10); c.lineTo(44, 20); c.lineTo(38, 24); c.lineTo(36, 42); c.lineTo(12, 42); c.lineTo(10, 24); c.lineTo(4, 20); c.closePath(); c.fill(); c.strokeStyle = '#5a5240'; c.lineWidth = 1.5; for (const y of [20, 28, 36]) { c.beginPath(); c.moveTo(12, y); c.lineTo(36, y); c.stroke(); } },
+  leather_boots(c) { c.fillStyle = '#6a4a2a'; for (const x of [8, 26]) { c.fillRect(x + 2, 10, 10, 22); rrect(c, x, 28, 16, 10, 3); c.fill(); } c.fillStyle = '#3a2818'; c.fillRect(8, 36, 16, 3); c.fillRect(26, 36, 16, 3); },
+  scrap_helmet(c) { c.fillStyle = '#8a8a84'; c.beginPath(); c.ellipse(24, 28, 17, 15, 0, Math.PI, 0); c.fill(); c.fillRect(6, 27, 36, 5); c.fillStyle = '#6a6a64'; c.fillRect(22, 13, 4, 15); speckle(c, 10, 14, 28, 16, 20, ['#a0622e', '#5a5852']); },
+  scrap_vest(c) { c.fillStyle = '#7a7a74'; rrect(c, 10, 10, 28, 32, 5); c.fill(); c.fillStyle = '#5a5a54'; c.fillRect(10, 22, 28, 3); c.fillRect(22, 10, 4, 32); c.fillStyle = '#6a4a2a'; c.fillRect(12, 6, 6, 8); c.fillRect(30, 6, 6, 8); speckle(c, 12, 12, 24, 28, 20, ['#a0622e', '#9a9890']); },
+  tech_visor(c) { c.fillStyle = '#2a2e30'; rrect(c, 6, 16, 36, 16, 7); c.fill(); c.fillStyle = '#44e0e0'; rrect(c, 10, 19, 28, 9, 4); c.fill(); c.fillStyle = '#e0ffff'; c.fillRect(14, 21, 8, 2); },
   stone_axe: c => toolIcon(c, 'axe', '#8c8a84'),
   stone_pick: c => toolIcon(c, 'pick', '#8c8a84'),
   metal_axe: c => toolIcon(c, 'axe', '#c0c8d0'),
@@ -500,6 +545,23 @@ export function generateTextures(scene) {
   makeTex(scene, 'b_floor', 64, 64, (c, w, h) => drawBuildingTex(c, 'b_floor', w, h));
   makeTex(scene, 'b_scaffold', 64, 64, (c, w, h) => drawBuildingTex(c, 'b_scaffold', w, h));
   makeTex(scene, 'sign', 60, 70, drawSign);
+  makeTex(scene, 'ore', 76, 52, (c, w, h) => { drawRock(c, w, h, 1); for (let k = 0; k < 14; k++) { ell(c, rr(14, w - 14), rr(14, h - 16), rr(2, 4), rr(1.5, 3), pick(['#b0683a', '#c8783a', '#8a4a2a'])); } });
+  for (let f = 0; f < 3; f++) makeTex(scene, 'boar' + f, 64, 48, c => drawBoar(c, f));
+  makeTex(scene, 'proj_arrow', 40, 8, c => { c.fillStyle = '#8a6a44'; c.fillRect(4, 3, 30, 2); c.fillStyle = '#c0c8d0'; c.beginPath(); c.moveTo(40, 4); c.lineTo(32, 0); c.lineTo(32, 8); c.fill(); c.fillStyle = '#e8e0d0'; c.fillRect(0, 1, 6, 2); c.fillRect(0, 5, 6, 2); });
+  const B = (key, w, h, fn) => makeTex(scene, key, w, h, fn);
+  B('b_sawmill', 128, 72, (c, w, h) => { shadow(c, w / 2, h - 6, w / 2 - 4, 8); c.fillStyle = '#4a3624'; for (const x of [10, w - 18]) c.fillRect(x, 34, 8, h - 40); c.fillStyle = '#8a6a44'; c.fillRect(4, 22, w - 8, 16); c.fillStyle = '#6a5034'; c.fillRect(4, 38, w - 8, 8); ell(c, w / 2, 24, 16, 16, '#9aa0a8'); ell(c, w / 2, 24, 4, 4, '#3a3e42'); c.fillStyle = '#9aa0a8'; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; c.fillRect(w / 2 + Math.cos(a) * 16 - 1, 24 + Math.sin(a) * 16 - 1, 3, 3); } c.fillStyle = '#a07a4a'; c.fillRect(12, 26, 30, 6); c.fillRect(w - 44, 26, 30, 6); });
+  B('b_tailor', 128, 64, (c, w, h) => { shadow(c, w / 2, h - 6, w / 2 - 4, 8); c.fillStyle = '#4a3624'; for (const x of [10, w - 18]) c.fillRect(x, 30, 8, h - 36); c.fillStyle = '#8a6a44'; c.fillRect(4, 16, w - 8, 18); c.fillStyle = '#6a5034'; c.fillRect(4, 34, w - 8, 8); c.fillStyle = '#9a8f78'; rrect(c, 14, 12, 34, 14, 6); c.fill(); c.fillStyle = '#7a3a2a'; rrect(c, 56, 14, 26, 10, 5); c.fill(); c.fillStyle = '#c0c8d0'; c.fillRect(92, 18, 16, 2); c.fillStyle = '#3a3a3a'; c.fillRect(96, 14, 8, 10); });
+  B('b_anvil', 64, 64, (c, w, h) => { shadow(c, w / 2, h - 6, 24, 7); c.fillStyle = '#5a4430'; c.fillRect(18, 36, 28, h - 40); c.fillStyle = '#3e4246'; c.beginPath(); c.moveTo(6, 22); c.lineTo(58, 22); c.lineTo(50, 34); c.lineTo(14, 34); c.closePath(); c.fill(); c.fillStyle = '#5a6066'; c.fillRect(8, 18, 46, 6); c.fillStyle = '#2e3236'; c.fillRect(20, 34, 24, 6); });
+  B('b_rain_collector', 64, 84, (c, w, h) => { shadow(c, w / 2, h - 6, 22, 6); c.fillStyle = '#4a5a6a'; rrect(c, 14, 34, 36, h - 40, 5); c.fill(); c.fillStyle = '#3a4a5a'; c.fillRect(14, 50, 36, 3); c.fillRect(14, h - 20, 36, 3); c.fillStyle = '#9a8f78'; c.beginPath(); c.moveTo(4, 14); c.lineTo(60, 14); c.lineTo(42, 34); c.lineTo(22, 34); c.closePath(); c.fill(); c.fillStyle = '#4a3624'; c.fillRect(4, 10, 4, 26); c.fillRect(56, 10, 4, 26); ell(c, 32, 20, 10, 3, '#5a8ab8'); });
+  B('b_bed', 64, 140, (c, w, h) => { shadow(c, w / 2, h - 6, 28, 8); c.fillStyle = '#5a4028'; c.fillRect(6, 10, w - 12, h - 20); c.fillStyle = '#8a8070'; c.fillRect(10, 22, w - 20, h - 40); c.fillStyle = '#6a7a8a'; c.fillRect(10, 56, w - 20, h - 74); c.fillStyle = '#e0d8c8'; rrect(c, 14, 24, w - 28, 22, 6); c.fill(); c.fillStyle = '#4a3020'; c.fillRect(6, 6, w - 12, 10); c.fillRect(6, h - 18, w - 12, 8); });
+  B('b_bed_v', 140, 64, (c, w, h) => { shadow(c, w / 2, h - 6, w / 2 - 6, 8); c.fillStyle = '#5a4028'; c.fillRect(10, 10, w - 20, h - 18); c.fillStyle = '#8a8070'; c.fillRect(22, 12, w - 40, h - 26); c.fillStyle = '#6a7a8a'; c.fillRect(54, 12, w - 72, h - 26); c.fillStyle = '#e0d8c8'; rrect(c, 24, 14, 24, h - 30, 6); c.fill(); c.fillStyle = '#4a3020'; c.fillRect(6, 4, 10, h - 10); c.fillRect(w - 16, 8, 8, h - 14); c.fillStyle = '#3a2818'; c.fillRect(10, h - 12, w - 20, 6); });
+  B('b_rug', 128, 128, (c, w, h) => { c.fillStyle = '#7a3a2a'; rrect(c, 4, 4, w - 8, h - 8, 10); c.fill(); c.strokeStyle = '#c8a84a'; c.lineWidth = 3; c.strokeRect(14, 14, w - 28, h - 28); c.fillStyle = '#5a6a7a'; c.beginPath(); c.moveTo(w / 2, 30); c.lineTo(w - 30, h / 2); c.lineTo(w / 2, h - 30); c.lineTo(30, h / 2); c.fill(); speckle(c, 6, 6, w - 12, h - 12, 120, ['#6a3020', '#8a4a32']); });
+  B('b_table', 128, 64, (c, w, h) => { shadow(c, w / 2, h - 6, w / 2 - 6, 8); c.fillStyle = '#4a3624'; for (const x of [12, w - 20]) c.fillRect(x, 28, 8, h - 34); c.fillStyle = '#9a7a50'; c.fillRect(6, 12, w - 12, 20); c.fillStyle = '#7a5a38'; c.fillRect(6, 32, w - 12, 6); c.fillStyle = '#a8885a'; for (let x = 8; x < w - 8; x += 20) c.fillRect(x, 13, 18, 18); });
+  B('b_chair', 64, 64, (c, w, h) => { shadow(c, w / 2, h - 6, 16, 5); c.fillStyle = '#4a3624'; c.fillRect(18, 36, 4, h - 40); c.fillRect(42, 36, 4, h - 40); c.fillStyle = '#7a5a38'; c.fillRect(16, 8, 32, 6); c.fillRect(18, 8, 4, 30); c.fillRect(42, 8, 4, 30); c.fillStyle = '#9a7a50'; c.fillRect(16, 30, 32, 8); });
+  B('b_shelf', 64, 96, (c, w, h) => { shadow(c, w / 2, h - 5, 26, 5); c.fillStyle = '#5a4028'; c.fillRect(6, 6, w - 12, h - 10); c.fillStyle = '#3a2818'; for (const y of [10, 38, 66]) c.fillRect(10, y, w - 20, 24); c.fillStyle = '#9a7a50'; for (const y of [34, 62, 90]) c.fillRect(6, y - 2, w - 12, 4); for (const [x, y, col] of [[14, 22, '#8a9098'], [26, 20, '#a03a2a'], [40, 50, '#c8a84a'], [16, 76, '#5a8ab8'], [36, 78, '#7a9a4a']]) { c.fillStyle = col; c.fillRect(x, y, 9, 12); } });
+  B('b_planter', 64, 72, (c, w, h) => { shadow(c, w / 2, h - 5, 22, 5); c.fillStyle = '#8a5a3a'; c.beginPath(); c.moveTo(12, 40); c.lineTo(52, 40); c.lineTo(46, h - 6); c.lineTo(18, h - 6); c.fill(); c.fillStyle = '#6a4028'; c.fillRect(10, 38, 44, 6); for (let p = 0; p < 3; p++) for (let k = 0; k < 6; k++) ell(c, 32 + Math.cos(k) * (12 - p * 3), 28 + Math.sin(k * 1.7) * 8 - p * 4, 8 - p, 7 - p, ['#33462a', '#46602e', '#56703c'][p]); });
+  B('b_lamp', 64, 100, (c, w, h) => { shadow(c, w / 2, h - 5, 14, 4); c.fillStyle = '#3a3e42'; c.fillRect(30, 30, 4, h - 34); c.fillRect(22, h - 8, 20, 4); c.fillStyle = '#5a6066'; c.beginPath(); c.moveTo(18, 26); c.lineTo(46, 26); c.lineTo(40, 10); c.lineTo(24, 10); c.fill(); ell(c, 32, 26, 9, 4, '#ffe0a0'); });
+  B('b_torch', 32, 80, (c, w, h) => { shadow(c, w / 2, h - 4, 8, 3); c.fillStyle = '#5a4028'; c.fillRect(13, 24, 6, h - 28); c.fillStyle = '#9a8f78'; c.fillRect(11, 20, 10, 8); });
   makeTex(scene, 'bag', 40, 40, drawBag);
   makeTex(scene, 'loot', 40, 30, c => { shadow(c, 20, 25, 16, 4); c.fillStyle = '#8a7a5a'; rrect(c, 6, 10, 28, 16, 6); c.fill(); c.fillStyle = '#a0906a'; rrect(c, 9, 8, 22, 8, 4); c.fill(); c.fillStyle = '#5a4a30'; c.fillRect(19, 8, 2, 18); c.fillStyle = '#c8a84a'; c.fillRect(12, 14, 4, 4); c.fillStyle = '#7a8a9a'; c.fillRect(24, 13, 5, 3); });
   makeTex(scene, 'flame', 24, 32, c => { ell(c, 12, 20, 9, 12, '#e0702a'); ell(c, 12, 22, 6, 8, '#f0b040'); ell(c, 12, 24, 3, 4, '#fff0a0'); });
