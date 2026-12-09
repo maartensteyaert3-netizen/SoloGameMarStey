@@ -9,7 +9,7 @@ Runs in the browser (Phaser 3) and installs as a fullscreen offline app (PWA).
 
 1. Open the game's GitHub Pages link: `https://maartensteyaert3-netizen.github.io/SoloGameMarStey/`
 2. **iPhone:** in Safari tap Share → **Add to Home Screen**. **Android:** in Chrome tap ⋮ → **Install app**.
-3. Start it from the home screen icon. It runs fullscreen and works offline.
+3. Start it from the home screen icon. It runs fullscreen and works offline. Hold the phone sideways (on iPhone, switch off Portrait Orientation Lock in Control Center).
 
 Progress saves automatically on the device. To move to another phone: Menu (☰) → **Export save**,
 send the code or file to yourself, then **Import** on the new phone.

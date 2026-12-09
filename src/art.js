@@ -250,6 +250,13 @@ function drawBrokenWall(c, w, h, style) {
   c.closePath(); c.fill();
   c.globalCompositeOperation = 'source-over';
 }
+function drawVWall(c, w, h, style) {
+  // a wall running up/down the screen: a narrow strip of cap with a small face at the bottom
+  const x0 = 21, ww = 22;
+  c.save(); c.beginPath(); c.rect(x0, 0, ww, h); c.clip(); drawWall(c, w, h, style); c.restore();
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x0 + ww - 3, 0, 3, 52);
+  c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x0, 0, 2, 52);
+}
 function drawWindowWall(c, w, h, style) {
   drawWall(c, w, h, style);
   const y = 66;
@@ -268,6 +275,15 @@ function drawBuildingTex(c, key, w, h) {
     c.fillStyle = '#8c9298'; c.fillRect(20, 20, 18, 4); c.fillStyle = '#4a3624'; c.fillRect(36, 19, 10, 6);
     c.fillStyle = '#7a7e84'; c.fillRect(70, 18, 6, 12); c.fillRect(66, 18, 14, 4);
     c.fillStyle = '#6a6e74'; c.fillRect(w - 36, 22, 16, 8); c.fillStyle = '#3a3e42'; c.fillRect(w - 34, 24, 12, 4);
+  } else if (key === 'b_workbench_v') {
+    shadow(c, w / 2, h - 6, w / 2 - 6, 10);
+    c.fillStyle = '#4a3624'; for (const y of [40, h - 14]) { c.fillRect(12, y, 6, 14); c.fillRect(w - 18, y, 6, 14); }
+    c.fillStyle = '#6a5034'; c.fillRect(8, h - 30, w - 16, 12);
+    c.fillStyle = '#8a6a44'; c.fillRect(8, 14, w - 16, h - 44);
+    for (let y = 16; y < h - 32; y += 14) { c.fillStyle = '#9a7a50'; c.fillRect(10, y, w - 20, 12); }
+    c.fillStyle = '#8c9298'; c.fillRect(20, 26, 4, 18); c.fillStyle = '#4a3624'; c.fillRect(19, 42, 6, 10);
+    c.fillStyle = '#7a7e84'; c.fillRect(34, 60, 12, 6); c.fillRect(38, 56, 4, 14);
+    c.fillStyle = '#6a6e74'; c.fillRect(24, h - 60, 16, 10); c.fillStyle = '#3a3e42'; c.fillRect(26, h - 58, 12, 6);
   } else if (key === 'b_campfire') {
     shadow(c, w / 2, h - 12, 24, 7);
     for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; ell(c, w / 2 + Math.cos(a) * 20, h - 22 + Math.sin(a) * 9, 6, 4.5, pick(['#7a7872', '#8a8882', '#6a6862'])); }
@@ -417,8 +433,10 @@ export function generateTextures(scene) {
     makeTex(scene, 'wall_' + s, 64, 112, (c, w, h) => drawWall(c, w, h, s));
     makeTex(scene, 'wallb_' + s, 64, 112, (c, w, h) => drawBrokenWall(c, w, h, s));
     makeTex(scene, 'wallw_' + s, 64, 112, (c, w, h) => drawWindowWall(c, w, h, s));
+    makeTex(scene, 'wallv_' + s, 64, 112, (c, w, h) => drawVWall(c, w, h, s));
   }
   makeTex(scene, 'b_workbench', 128, 64, (c, w, h) => drawBuildingTex(c, 'b_workbench', w, h));
+  makeTex(scene, 'b_workbench_v', 64, 140, (c, w, h) => drawBuildingTex(c, 'b_workbench_v', w, h));
   makeTex(scene, 'b_campfire', 64, 64, (c, w, h) => drawBuildingTex(c, 'b_campfire', w, h));
   makeTex(scene, 'b_furnace', 64, 84, (c, w, h) => drawBuildingTex(c, 'b_furnace', w, h));
   makeTex(scene, 'b_chest', 60, 52, (c, w, h) => drawBuildingTex(c, 'b_chest', w, h));

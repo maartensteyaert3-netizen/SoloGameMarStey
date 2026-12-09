@@ -42,10 +42,13 @@
   <button id="btn-action"><span>Swing</span></button>
 </div>
 
-<div id="place-bar"><span>Placing: <b id="place-name"></b> · walk to aim, tap the action button to place</span><button id="btn-cancel-place" class="btn small ghost">Done</button></div>
+<div id="place-bar"><span><b id="place-name"></b><small> · walk to aim, tap the action button to place</small></span><button id="btn-rotate-place" class="btn small">⟳ Rotate</button><button id="btn-cancel-place" class="btn small ghost">Done</button></div>
 
+<div id="target-name"></div>
 <div id="overlay"><div id="panel"></div></div>
+<div id="tip"></div>
 <div id="loading">Loading…</div>
+<div id="rotate-screen"><div class="phone">📱</div><p><b>Turn your phone sideways</b></p><p class="muted">Scrapstead plays in landscape. If it doesn't turn, open Control Center and switch off Portrait Orientation Lock.</p><button id="btn-portrait-anyway" class="btn small ghost">Play upright anyway</button></div>
 
 <script src="lib/phaser.min.js"></script>
 <script type="module" src="src/main.js"></script>
