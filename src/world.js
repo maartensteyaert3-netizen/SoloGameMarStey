@@ -44,7 +44,7 @@ export class WorldScene extends Phaser.Scene {
     this.W = W; this.H = H;
     this.rng = mulberry(this.def.seed);
     this.occ = new Uint8Array(W * H);
-    this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
+    this.occluders = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
     this.placing = null; this.dead = false;
 
@@ -219,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
   addWall(tx, ty, key) {
     const bottom = (ty + 1) * TILE;
     const img = this.add.image(tx * TILE + 32, bottom, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom);
+    this.occluders.push(img); this.houseWalls.add(tx + ',' + ty);
     const z = this.addSolid(tx * TILE + 32, ty * TILE + 32, TILE, TILE);
     return { img, z };
   }
@@ -255,6 +256,7 @@ export class WorldScene extends Phaser.Scene {
     const key = def.textures[Math.floor(Math.random() * def.textures.length)];
     const spr = this.add.image(x, y, key).setOrigin(0.5, type === 'car' ? 0.82 : 0.92).setScale(1 / R).setDepth(y);
     if (type === 'car' && Math.random() < 0.5) spr.setFlipX(true);
+    if (def.solid) this.occluders.push(spr);
     const n = { type, def, spr, x, y, tx, ty, tw, hp: def.hp };
     if (def.solid) { const [bw, bh] = def.body; n.z = this.addSolid(x, y - bh / 2 + 4, bw, bh); n.rect = [x - bw / 2, y - bh + 4, bw, bh]; }
     else n.rect = [x - 18, y - 22, 36, 26];
@@ -369,8 +371,38 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     if (def.solid && !(def.wall && done)) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); zs.push(this.addSolid(cx, cy, sw, sh)); }
+    if (done && def.solid) this.occluders.push(objs[0]);
     const door = def.door && done ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', x: x0 + 32, y: y0 + 32 } : null;
     this.bObjs.set(b.id, { objs, zs, done, label, stage, door });
+  }
+  // if the player is inside walls on all four sides, returns that room's box (in world units)
+  findRoom() {
+    const isWall = (x, y) => this.houseWalls.has(x + ',' + y) || (this.mapId === 'home' && S.buildings.some(b => (BUILDINGS[b.type].wall || BUILDINGS[b.type].door) && b.tx === x && b.ty === y));
+    const tx = Math.floor(this.player.z.x / TILE), ty = Math.floor(this.player.z.y / TILE);
+    if (isWall(tx, ty)) return this.indoor; // standing in a doorway: keep the current state
+    const scan = (dx, dy) => { for (let k = 1; k <= 10; k++) if (isWall(tx + dx * k, ty + dy * k)) return k; return 0; };
+    const l = scan(-1, 0), r = scan(1, 0), u = scan(0, -1), d = scan(0, 1);
+    if (!(l && r && u && d)) return null;
+    return { x0: (tx - l) * TILE, x1: (tx + r + 1) * TILE, y0: (ty - u) * TILE, y1: (ty + d + 1) * TILE };
+  }
+  // walls, trees and wrecks in front of the player turn see-through so you can see yourself and inside rooms
+  updateOcclusion(dt) {
+    const pz = this.player.z; const px = pz.x, py = pz.y + 7;
+    const L = px - 34, Rr = px + 34, T0 = py - 76, B0 = py + 6;
+    if (this.occluders.length > 50 && Math.random() < 0.01) this.occluders = this.occluders.filter(o => o.active);
+    const k = Math.min(1, dt / 90);
+    for (const img of this.occluders) {
+      if (!img.active || img.noOcc) continue;
+      if (Math.abs(img.x - px) > 260 || Math.abs(img.y - py) > 300) { if (img.alpha < 1) img.alpha = 1; continue; }
+      let target = 1;
+      const room = this.indoor;
+      if (room && img.depth > py && img.x > room.x0 && img.x < room.x1 && img.depth <= room.y1 + 2 && img.depth > room.y0) target = 0.35;
+      else if (img.depth > py) {
+        const w = img.displayWidth, h = img.displayHeight, x = img.x - w * img.originX, y = img.y - h * img.originY;
+        if (x < Rr && x + w > L && y < B0 && y + h > T0) target = 0.35;
+      }
+      if (img.alpha !== target) img.alpha = Math.abs(target - img.alpha) < 0.02 ? target : img.alpha + (target - img.alpha) * k;
+    }
   }
   // doors open when you are close and close again when you walk away (enemies never open them)
   updateDoors() {
@@ -711,7 +743,7 @@ export class WorldScene extends Phaser.Scene {
   depleteNode(n) {
     this.nodes.splice(this.nodes.indexOf(n), 1);
     if (n.z) n.z.destroy(); if (n.glow) n.glow.destroy();
-    const spr = n.spr;
+    const spr = n.spr; spr.noOcc = true;
     this.tweens.add({ targets: spr, alpha: 0, scaleY: 0.2 / R, duration: 300, onComplete: () => spr.destroy() });
     if (this.def.regrow && n.key) {
       // on the home map, harvested things regrow after a real-time delay, even while the game is closed
@@ -804,6 +836,7 @@ export class WorldScene extends Phaser.Scene {
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
 
     this.updateEnemies(delta, time);
+    this.updateOcclusion(delta);
 
     // action button context
     if (!this._ctxT || time - this._ctxT > 120) {
@@ -811,6 +844,7 @@ export class WorldScene extends Phaser.Scene {
       const t = this.placing ? null : this.findTarget();
       this.target = t;
       this.updateDoors();
+      this.indoor = this.findRoom();
       if (this.placing) { UI.setAction('Place', 'place', true); UI.setTargetName(''); }
       else { const l = this.actionLabel(t); UI.setAction(l ? l[0] : 'Swing', l ? l[1] : 'none', !!l); UI.setTargetName(this.targetName(t)); }
       if (this.actionHeld && t && (t.kind === 'enemy' || t.kind === 'node')) this.doRepeatable(t);
