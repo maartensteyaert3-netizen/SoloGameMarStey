@@ -238,7 +238,13 @@ export class WorldScene extends Phaser.Scene {
       else { x = 1 + Math.floor(rng() * (this.W - 2)); y = 1 + Math.floor(rng() * (this.H - 2)); }
       if (!this.rectFree(x, y, tw, 1, type === 'car' || type === 'barrel' || type === 'crate')) continue;
       this.markRect(x, y, tw, 1, 1);
-      return this.spawnNode(type, x, y, tw);
+      const key = `${type}:${x},${y}`;
+      const until = this.def.regrow && S.cut[this.mapId] && S.cut[this.mapId][key];
+      if (until && until > Date.now()) { // harvested earlier and still regrowing
+        this.respawns.push({ n: { type, tx: x, ty: y, tw, x: (x + tw / 2) * TILE, y: (y + 1) * TILE, key }, at: until });
+        return null;
+      }
+      const n = this.spawnNode(type, x, y, tw); n.key = key; return n;
     }
   }
 
@@ -278,31 +284,53 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- base buildings
+  // rot: 0 = normal, 1 = turned (footprint w/h swapped), 2 = mirrored, 3 = turned + mirrored
+  dims(def, rot) { return rot % 2 ? [def.h, def.w] : [def.w, def.h]; }
+  nextRot(def, rot) {
+    if (def.floor) return rot;
+    if (def.wall) return (rot + 1) % 2;
+    if (def.w === def.h) return rot === 0 ? 2 : 0;
+    return (rot + 1) % 4;
+  }
+  texFor(type, rot, stage) {
+    const def = BUILDINGS[type];
+    if (def.floor) return 'b_floor';
+    if (def.wall) return rot % 2 ? def.wall.replace('wall_', 'wallv_') : def.wall;
+    if (def.garden) return 'b_garden' + (stage || 0);
+    const v = 'b_' + type + '_v';
+    return rot % 2 && this.textures.exists(v) ? v : 'b_' + type;
+  }
+  buildingSprites(type, rot, x0, y0, w, h, stage) {
+    const def = BUILDINGS[type]; const key = this.texFor(type, rot, stage); const flip = rot >= 2;
+    if (def.floor) return [this.add.image(x0, y0, key).setOrigin(0).setScale(1 / R).setDepth(-3)];
+    if (def.garden) return [this.add.image(x0, y0, key).setOrigin(0).setScale(1 / R).setDepth(-2).setFlipX(flip)];
+    if (def.wall) return [this.add.image(x0 + 32, y0 + TILE, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE).setFlipX(flip)];
+    const bottom = y0 + h;
+    return [this.add.image(x0 + w / 2, bottom - 2, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom).setFlipX(flip)];
+  }
+  solidRect(def, rot, x0, y0, w, h) {
+    if (def.wall) return rot % 2 ? [x0 + w / 2, y0 + h / 2, 22, h] : [x0 + w / 2, y0 + h - 16, w, 32];
+    return [x0 + w / 2, y0 + h / 2 + 4, w - 6, h - 10];
+  }
   renderBuildings() {
     if (this.mapId !== 'home') return;
     for (const b of S.buildings) this.drawBuilding(b);
   }
   drawBuilding(b) {
-    const old = this.bObjs.get(b.id);
-    if (old) { old.objs.forEach(o => o.destroy()); if (old.z) old.z.destroy(); }
-    const def = BUILDINGS[b.type]; const now = Date.now();
-    const x0 = b.tx * TILE, y0 = b.ty * TILE, w = def.w * TILE, h = def.h * TILE;
-    const objs = []; let z = null;
+    this.removeBuilding(b);
+    const def = BUILDINGS[b.type]; const now = Date.now(); const rot = b.rot || 0;
+    const [tw, th] = this.dims(def, rot);
+    const x0 = b.tx * TILE, y0 = b.ty * TILE, w = tw * TILE, h = th * TILE;
+    const objs = []; let z = null, label = null, stage;
     const done = b.doneAt <= now;
     if (!done) {
-      for (let j = 0; j < def.h; j++) for (let i = 0; i < def.w; i++) objs.push(this.add.image(x0 + i * TILE, y0 + j * TILE, 'b_scaffold').setOrigin(0).setScale(1 / R).setDepth(y0 + (j + 1) * TILE - 2));
-      const t = this.add.text(x0 + w / 2, y0 - 6, '', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', color: '#f0e0b0', stroke: '#000', strokeThickness: 4, resolution: 2 }).setOrigin(0.5, 1).setDepth(1e6);
-      objs.push(t); b._label = t;
-    } else if (def.floor) {
-      objs.push(this.add.image(x0, y0, 'b_floor').setOrigin(0).setScale(1 / R).setDepth(-3));
-    } else if (def.wall) {
-      objs.push(this.add.image(x0 + 32, y0 + TILE, def.wall).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE));
-    } else if (def.garden) {
-      const stage = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1);
-      objs.push(this.add.image(x0, y0, 'b_garden' + stage).setOrigin(0).setScale(1 / R).setDepth(-2));
+      for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) objs.push(this.add.image(x0 + i * TILE, y0 + j * TILE, 'b_scaffold').setOrigin(0).setScale(1 / R).setDepth(y0 + (j + 1) * TILE - 2));
+      label = this.add.text(x0 + w / 2, y0 - 6, fmtTime((b.doneAt - now) / 1000), { fontFamily: 'system-ui, sans-serif', fontSize: '15px', color: '#f0e0b0', stroke: '#000', strokeThickness: 4, resolution: 2 }).setOrigin(0.5, 1).setDepth(1e6);
+      objs.push(label);
     } else {
-      const key = 'b_' + b.type; const bottom = y0 + h;
-      objs.push(this.add.image(x0 + w / 2, bottom - 2, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom));
+      if (def.garden) stage = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1);
+      objs.push(...this.buildingSprites(b.type, rot, x0, y0, w, h, stage));
+      const bottom = y0 + h;
       if (b.type === 'campfire') {
         const f = this.add.image(x0 + w / 2, bottom - 18, 'flame').setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom + 1);
         const gl = this.add.image(x0 + w / 2, bottom - 26, 'glow').setScale(3).setTint(0xff9040).setAlpha(0.45).setBlendMode(Phaser.BlendModes.ADD).setDepth(bottom + 2);
@@ -315,73 +343,130 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: gl, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 }); objs.push(gl);
       }
     }
-    if (def.solid) z = this.addSolid(x0 + w / 2, y0 + h / 2 + 4, w - 6, h - 10);
-    this.bObjs.set(b.id, { objs, z, done });
+    if (def.solid) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); z = this.addSolid(cx, cy, sw, sh); }
+    this.bObjs.set(b.id, { objs, z, done, label, stage });
   }
   removeBuilding(b) {
     const o = this.bObjs.get(b.id);
-    if (o) { o.objs.forEach(x => x.destroy()); if (o.z) o.z.destroy(); this.bObjs.delete(b.id); }
+    if (o) { o.objs.forEach(x => { this.tweens.killTweensOf(x); x.destroy(); }); if (o.z) o.z.destroy(); this.bObjs.delete(b.id); }
   }
+  footprint(b) { const d = BUILDINGS[b.type]; const [tw, th] = this.dims(d, b.rot || 0); return [b.tx * TILE, b.ty * TILE, tw * TILE, th * TILE]; }
 
-  // placement
-  startPlacement(type) {
+  // ---- placing, moving, rotating
+  startPlacement(type, move = null) {
     this.cancelPlacement();
     const def = BUILDINGS[type];
-    const key = def.floor ? 'b_floor' : def.wall ? def.wall : def.garden ? 'b_garden0' : 'b_' + type;
-    const ghost = this.add.image(0, 0, key).setScale(1 / R).setAlpha(0.65).setDepth(1e6 - 1);
-    const box = this.add.rectangle(0, 0, def.w * TILE, def.h * TILE).setOrigin(0).setStrokeStyle(3, 0x80ff80).setDepth(1e6 - 2);
     const area = this.def.buildArea;
     const areaBox = this.add.rectangle(area.x * TILE, area.y * TILE, area.w * TILE, area.h * TILE).setOrigin(0).setStrokeStyle(2, 0xf0e0a0, 0.5).setDepth(-1);
-    this.placing = { type, def, ghost, box, areaBox, ok: false };
+    const box = this.add.rectangle(0, 0, TILE, TILE).setOrigin(0).setStrokeStyle(3, 0x80ff80).setDepth(1e6 - 2);
+    this.placing = { type, def, rot: move ? (move.rot || 0) : (this.lastRot && this.lastRot[type]) || 0, move, objs: [], box, areaBox, ok: false };
+    if (move) this.removeBuilding(move); // hide it while it is being moved
+    this.refreshGhost();
     this.updatePlacement();
   }
+  startMove(b) { this.startPlacement(b.type, b); }
+  refreshGhost() {
+    const P = this.placing;
+    P.objs.forEach(o => o.destroy());
+    const [tw, th] = this.dims(P.def, P.rot); P.tw = tw; P.th = th;
+    P.objs = this.buildingSprites(P.type, P.rot, 0, 0, tw * TILE, th * TILE, 0);
+    P.objs.forEach(o => { o.setAlpha(0.7).setDepth(1e6 - 1); o._bx = o.x; o._by = o.y; });
+    P.box.setSize(tw * TILE, th * TILE);
+  }
+  rotatePlacement() {
+    const P = this.placing; if (!P) return;
+    const r = this.nextRot(P.def, P.rot);
+    if (r === P.rot) { UI.toast('This one can\'t be rotated.'); return; }
+    P.rot = r; this.lastRot = { ...(this.lastRot || {}), [P.type]: r };
+    this.refreshGhost(); this.updatePlacement();
+  }
   cancelPlacement() {
-    if (!this.placing) return;
-    this.placing.ghost.destroy(); this.placing.box.destroy(); this.placing.areaBox.destroy(); this.placing = null;
+    const P = this.placing; if (!P) return;
+    P.objs.forEach(o => o.destroy()); P.box.destroy(); P.areaBox.destroy(); this.placing = null;
+    if (P.move) this.drawBuilding(P.move); // put it back where it was
   }
   updatePlacement() {
     const P = this.placing; if (!P) return;
-    const { def } = P; const pz = this.player.z;
-    const cx = pz.x + this.facing.x * (40 + def.w * 32), cy = pz.y + this.facing.y * (40 + def.h * 32);
-    const tx = Math.round(cx / TILE - def.w / 2), ty = Math.round(cy / TILE - def.h / 2);
-    P.tx = tx; P.ty = ty;
-    const x0 = tx * TILE, y0 = ty * TILE, w = def.w * TILE, h = def.h * TILE;
-    P.box.setPosition(x0, y0);
-    if (def.floor || def.garden) P.ghost.setOrigin(0).setPosition(x0, y0);
-    else if (def.wall) P.ghost.setOrigin(0.5, 1).setPosition(x0 + 32, y0 + TILE);
-    else P.ghost.setOrigin(0.5, 1).setPosition(x0 + w / 2, y0 + h - 2);
-    P.ok = this.placementValid(tx, ty, def);
+    if (P.tx == null) { // first time: start in front of the player, then it stays put until you tap elsewhere
+      const pz = this.player.z;
+      const cx = pz.x + this.facing.x * (48 + P.tw * 32), cy = pz.y + this.facing.y * (48 + P.th * 32);
+      P.tx = Math.round(cx / TILE - P.tw / 2); P.ty = Math.round(cy / TILE - P.th / 2);
+      if (P.move) { P.tx = P.move.tx; P.ty = P.move.ty; }
+    }
+    const { tx, ty } = P;
+    P.box.setPosition(tx * TILE, ty * TILE);
+    P.objs.forEach(o => o.setPosition(o._bx + tx * TILE, o._by + ty * TILE));
+    P.ok = this.spotFree(P.type, tx, ty, P.tw, P.th, P.move) === true;
     P.box.setStrokeStyle(3, P.ok ? 0x80ff80 : 0xff6060);
-    P.ghost.setTint(P.ok ? 0xffffff : 0xff8080);
+    P.objs.forEach(o => o.setTint(P.ok ? 0xffffff : 0xff8080));
   }
-  placementValid(tx, ty, def) {
-    const a = this.def.buildArea;
-    if (tx < a.x || ty < a.y || tx + def.w > a.x + a.w || ty + def.h > a.y + a.h) return false;
+  // tap on the screen while placing: move the ghost to that tile
+  placeAtScreen(clientX, clientY) {
+    const P = this.placing; if (!P) return;
+    const dpr = window.DPR || 1;
+    const wp = this.cameras.main.getWorldPoint(clientX * dpr, clientY * dpr);
+    P.tx = Math.floor(wp.x / TILE) - Math.floor((P.tw - 1) / 2);
+    P.ty = Math.floor(wp.y / TILE) - Math.floor((P.th - 1) / 2);
+    this.updatePlacement();
+  }
+  // after placing something solid on top of the player, step the player out of the way
+  nudgePlayerOff(tx, ty, tw, th) {
+    const pz = this.player.z;
+    const x0 = tx * TILE, y0 = ty * TILE, w = tw * TILE, h = th * TILE;
+    if (rectDist(pz.x, pz.y, x0, y0, w, h) > 14) return;
+    const blocked = (x, y) => S.buildings.some(b => { const d = BUILDINGS[b.type]; if (!d.solid) return false; const [bx, by, bw, bh] = this.footprint(b); return rectDist(x, y, bx, by, bw, bh) < 14; });
+    const spots = [[x0 + w / 2, y0 + h + 24], [x0 + w / 2, y0 - 24], [x0 - 24, y0 + h / 2], [x0 + w + 24, y0 + h / 2]];
+    const spot = spots.find(([x, y]) => !blocked(x, y)) || spots[0];
+    pz.body.reset(spot[0], spot[1]);
+  }
+  // returns true, or a reason string
+  spotFree(type, tx, ty, tw, th, exclude) {
+    const def = BUILDINGS[type]; const a = this.def.buildArea;
+    if (tx < a.x || ty < a.y || tx + tw > a.x + a.w || ty + th > a.y + a.h) return 'Stay inside the base area.';
     for (const b of S.buildings) {
+      if (b === exclude) continue;
       const d = BUILDINGS[b.type];
       if (!!d.floor !== !!def.floor) continue; // floors and objects may overlap
-      if (tx < b.tx + d.w && tx + def.w > b.tx && ty < b.ty + d.h && ty + def.h > b.ty) return false;
+      const [bw, bh] = this.dims(d, b.rot || 0);
+      if (tx < b.tx + bw && tx + tw > b.tx && ty < b.ty + bh && ty + th > b.ty) return 'Something is already there.';
     }
-    if (def.solid) {
-      const pz = this.player.z;
-      if (rectDist(pz.x, pz.y, tx * TILE, ty * TILE, def.w * TILE, def.h * TILE) < 16) return false;
-    }
-    if (def.max && S.buildings.filter(b => b.type === this.placing.type).length >= def.max) return false;
+    if (!exclude && def.max && S.buildings.filter(b => b.type === type).length >= def.max) return `You can only build ${def.max} ${def.name}.`;
     return true;
   }
   confirmPlacement() {
     const P = this.placing; if (!P) return;
     this.updatePlacement();
-    if (!P.ok) { UI.toast(P.def.max && S.buildings.filter(b => b.type === P.type).length >= P.def.max ? `You can only build ${P.def.max} ${P.def.name}.` : 'Can\'t build there. Stay inside the base area.'); return; }
+    const why = this.spotFree(P.type, P.tx, P.ty, P.tw, P.th, P.move);
+    if (why !== true) { UI.toast('Can\'t place it there. ' + why); return; }
+    if (P.move) {
+      const b = P.move; b.tx = P.tx; b.ty = P.ty; b.rot = P.rot; P.move = null;
+      this.cancelPlacement(); this.drawBuilding(b); if (P.def.solid) this.nudgePlayerOff(b.tx, b.ty, P.tw, P.th); save();
+      this.burst(b.tx * TILE + P.tw * 32, b.ty * TILE + P.th * 32, 0xc8a060, 8);
+      UI.placementEnded(); UI.toast(`${P.def.name} moved.`); return;
+    }
     if (!has(P.def.cost)) { UI.toast('Not enough materials.'); this.cancelPlacement(); UI.placementEnded(); return; }
     take(P.def.cost);
-    const b = { id: S.nextId++, type: P.type, tx: P.tx, ty: P.ty, doneAt: Date.now() + P.def.time * 1000 };
+    const b = { id: S.nextId++, type: P.type, tx: P.tx, ty: P.ty, rot: P.rot, doneAt: Date.now() + P.def.time * 1000 };
     if (P.def.storage) b.store = new Array(P.def.storage).fill(null);
     S.buildings.push(b); save();
     this.drawBuilding(b);
-    this.burst(P.tx * TILE + P.def.w * 32, P.ty * TILE + P.def.h * 32, 0xc8a060, 10);
-    if (!has(P.def.cost)) { this.cancelPlacement(); UI.placementEnded(); }
+    if (P.def.solid) this.nudgePlayerOff(P.tx, P.ty, P.tw, P.th);
+    if (P.def.wall || P.def.floor) { if (P.rot % 2) P.ty += 1; else P.tx += 1; this.updatePlacement(); } // walls/floors: next one goes right next to it
+    this.burst(P.tx * TILE + P.tw * 32, P.ty * TILE + P.th * 32, 0xc8a060, 10);
+    if (!has(P.def.cost)) { this.cancelPlacement(); UI.placementEnded(); UI.toast('Out of materials for another one.'); }
     UI.refresh();
+  }
+  rotateBuilding(b) {
+    const def = BUILDINGS[b.type]; const r = this.nextRot(def, b.rot || 0);
+    if (r === (b.rot || 0)) return 'This one can\'t be rotated.';
+    const [tw, th] = this.dims(def, r);
+    const why = this.spotFree(b.type, b.tx, b.ty, tw, th, b);
+    if (why !== true) return why + ' Use Move instead.';
+    b.rot = r; this.drawBuilding(b); if (BUILDINGS[b.type].solid) this.nudgePlayerOff(b.tx, b.ty, tw, th); save(); return true;
+  }
+  removeBuildingForGood(b) {
+    S.buildings.splice(S.buildings.indexOf(b), 1); this.removeBuilding(b); save();
+    const [x, y, w, h] = this.footprint(b); this.burst(x + w / 2, y + h / 2, 0x8a6a44, 10);
   }
 
   // ---------------------------------------------------------------- bags (dropped on death)
@@ -488,17 +573,25 @@ export class WorldScene extends Phaser.Scene {
     consider('travel', null, Math.hypot(this.sign.x - px, this.sign.y - py), 72);
     if (this.mapId === 'home') for (const b of S.buildings) {
       const d = BUILDINGS[b.type];
-      consider('building', b, rectDist(px, py, b.tx * TILE, b.ty * TILE, d.w * TILE, d.h * TILE) + (d.floor ? 20 : 0), REACH - 8);
+      consider('building', b, rectDist(px, py, ...this.footprint(b)) + (d.floor ? 20 : 0), REACH - 8);
     }
     for (const n of this.nodes) consider('node', n, rectDist(px, py, ...n.rect), REACH);
     return best;
+  }
+  targetName(t) {
+    if (!t) return '';
+    if (t.kind === 'enemy') return t.obj.def.name;
+    if (t.kind === 'bag') return 'Your lost backpack';
+    if (t.kind === 'travel') return 'Signpost';
+    if (t.kind === 'building') return BUILDINGS[t.obj.type].name;
+    return t.obj.def.name;
   }
   actionLabel(t) {
     if (!t) return null;
     if (t.kind === 'enemy') return ['Attack', 'weapon'];
     if (t.kind === 'bag') return ['Pick up', 'bag'];
     if (t.kind === 'travel') return ['Travel', 'travel'];
-    if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : 'Inspect', 'building']; }
+    if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : 'Edit', 'building']; }
     const n = t.obj;
     const verb = n.def.tool === 'axe' ? 'Chop' : n.type === 'rock' ? 'Mine' : n.def.tool === 'pick' ? 'Salvage' : n.type === 'crate' ? 'Search' : 'Gather';
     return [verb, n.type];
@@ -579,7 +672,12 @@ export class WorldScene extends Phaser.Scene {
     if (n.z) n.z.destroy(); if (n.glow) n.glow.destroy();
     const spr = n.spr;
     this.tweens.add({ targets: spr, alpha: 0, scaleY: 0.2 / R, duration: 300, onComplete: () => spr.destroy() });
-    this.respawns.push({ n, at: this.time.now + (this.mapId === 'home' ? 90 : 240) * 1000 });
+    if (this.def.regrow && n.key) {
+      // on the home map, harvested things regrow after a real-time delay, even while the game is closed
+      const at = Date.now() + this.def.regrow * 1000;
+      (S.cut[this.mapId] = S.cut[this.mapId] || {})[n.key] = at;
+      this.respawns.push({ n, at });
+    } else this.respawns.push({ n, at: Date.now() + 240 * 1000 });
   }
   giveDrops(drops, x, y) {
     let dy = 0; let lost = false;
@@ -624,19 +722,20 @@ export class WorldScene extends Phaser.Scene {
       for (const b of S.buildings) {
         const o = this.bObjs.get(b.id); if (!o) continue;
         const def = BUILDINGS[b.type];
-        if (!o.done && b.doneAt <= now) { this.drawBuilding(b); this.burst(b.tx * TILE + def.w * 32, b.ty * TILE + def.h * 32, 0xf0d060, 12); UI.toast(`${def.name} finished!`); }
-        else if (!o.done && b._label) { const s = Math.ceil((b.doneAt - now) / 1000); b._label.setText(fmtTime(s)); }
-        if (def.garden && o.done) { const st = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1); if (o.stage !== st) { if (o.stage !== undefined) this.drawBuilding(b); this.bObjs.get(b.id).stage = st; } }
+        if (!o.done && b.doneAt <= now) { this.drawBuilding(b); const [x, y, w, h] = this.footprint(b); this.burst(x + w / 2, y + h / 2, 0xf0d060, 12); UI.toast(`${def.name} finished!`); }
+        else if (!o.done && o.label) o.label.setText(fmtTime((b.doneAt - now) / 1000));
+        if (def.garden && o.done) { const st = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1); if (o.stage !== st) this.drawBuilding(b); }
       }
       if (S.hp < S.maxHp && !this.dead) { S.hp = Math.min(S.maxHp, S.hp + 0.5); }
     }
     // respawn nodes when the player is not right next to the spot
-    const t = this.time.now;
+    const t = Date.now();
     for (const r of [...this.respawns]) {
       if (t < r.at) continue;
       const n = r.n; if (Math.hypot(n.x - this.player.z.x, n.y - this.player.z.y) < 200) continue;
       this.respawns.splice(this.respawns.indexOf(r), 1);
-      this.spawnNode(n.type, n.tx, n.ty, n.tw);
+      const nn = this.spawnNode(n.type, n.tx, n.ty, n.tw); nn.key = n.key;
+      if (n.key && S.cut[this.mapId]) delete S.cut[this.mapId][n.key];
     }
     UI.refresh();
   }
@@ -664,15 +763,14 @@ export class WorldScene extends Phaser.Scene {
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
 
     this.updateEnemies(delta, time);
-    if (this.placing) this.updatePlacement();
 
     // action button context
     if (!this._ctxT || time - this._ctxT > 120) {
       this._ctxT = time;
       const t = this.placing ? null : this.findTarget();
       this.target = t;
-      if (this.placing) UI.setAction('Place', 'place', true);
-      else { const l = this.actionLabel(t); UI.setAction(l ? l[0] : 'Swing', l ? l[1] : 'none', !!l); }
+      if (this.placing) { UI.setAction('Place', 'place', true); UI.setTargetName(''); }
+      else { const l = this.actionLabel(t); UI.setAction(l ? l[0] : 'Swing', l ? l[1] : 'none', !!l); UI.setTargetName(this.targetName(t)); }
       if (this.actionHeld && t && (t.kind === 'enemy' || t.kind === 'node')) this.doRepeatable(t);
     } else if (this.actionHeld && this.target && (this.target.kind === 'enemy' || this.target.kind === 'node') && time - this.lastSwing >= SWING) {
       const t = this.findTarget(); if (t && (t.kind === 'enemy' || t.kind === 'node')) this.doRepeatable(t);

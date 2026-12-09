@@ -11,7 +11,7 @@ export function newState() {
   const inv = new Array(BAG_SLOTS).fill(null);
   return {
     v: 1, hp: 100, maxHp: 100, cogs: 10, map: 'home', pos: null,
-    inv, buildings: [], jobs: [], bags: [], nextId: 1,
+    inv, buildings: [], jobs: [], bags: [], nextId: 1, cut: {},
     stats: { kills: 0, gathered: 0, crafted: 0 }, seenIntro: false, created: Date.now(),
   };
 }

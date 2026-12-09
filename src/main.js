@@ -6,6 +6,7 @@ const { save } = ST;
 window.ST = ST; // handy for debugging in the browser console
 
 const DPR = Math.min(window.devicePixelRatio || 1, 3);
+window.DPR = DPR;
 const size = () => [Math.round(window.innerWidth * DPR), Math.round(window.innerHeight * DPR)];
 
 UI.init();
