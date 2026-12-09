@@ -238,7 +238,13 @@ export class WorldScene extends Phaser.Scene {
       else { x = 1 + Math.floor(rng() * (this.W - 2)); y = 1 + Math.floor(rng() * (this.H - 2)); }
       if (!this.rectFree(x, y, tw, 1, type === 'car' || type === 'barrel' || type === 'crate')) continue;
       this.markRect(x, y, tw, 1, 1);
-      return this.spawnNode(type, x, y, tw);
+      const key = `${type}:${x},${y}`;
+      const until = this.def.regrow && S.cut[this.mapId] && S.cut[this.mapId][key];
+      if (until && until > Date.now()) { // harvested earlier and still regrowing
+        this.respawns.push({ n: { type, tx: x, ty: y, tw, x: (x + tw / 2) * TILE, y: (y + 1) * TILE, key }, at: until });
+        return null;
+      }
+      const n = this.spawnNode(type, x, y, tw); n.key = key; return n;
     }
   }
 
@@ -643,7 +649,12 @@ export class WorldScene extends Phaser.Scene {
     if (n.z) n.z.destroy(); if (n.glow) n.glow.destroy();
     const spr = n.spr;
     this.tweens.add({ targets: spr, alpha: 0, scaleY: 0.2 / R, duration: 300, onComplete: () => spr.destroy() });
-    this.respawns.push({ n, at: this.time.now + (this.mapId === 'home' ? 90 : 240) * 1000 });
+    if (this.def.regrow && n.key) {
+      // on the home map, harvested things regrow after a real-time delay, even while the game is closed
+      const at = Date.now() + this.def.regrow * 1000;
+      (S.cut[this.mapId] = S.cut[this.mapId] || {})[n.key] = at;
+      this.respawns.push({ n, at });
+    } else this.respawns.push({ n, at: Date.now() + 240 * 1000 });
   }
   giveDrops(drops, x, y) {
     let dy = 0; let lost = false;
@@ -695,12 +706,13 @@ export class WorldScene extends Phaser.Scene {
       if (S.hp < S.maxHp && !this.dead) { S.hp = Math.min(S.maxHp, S.hp + 0.5); }
     }
     // respawn nodes when the player is not right next to the spot
-    const t = this.time.now;
+    const t = Date.now();
     for (const r of [...this.respawns]) {
       if (t < r.at) continue;
       const n = r.n; if (Math.hypot(n.x - this.player.z.x, n.y - this.player.z.y) < 200) continue;
       this.respawns.splice(this.respawns.indexOf(r), 1);
-      this.spawnNode(n.type, n.tx, n.ty, n.tw);
+      const nn = this.spawnNode(n.type, n.tx, n.ty, n.tw); nn.key = n.key;
+      if (n.key && S.cut[this.mapId]) delete S.cut[this.mapId][n.key];
     }
     UI.refresh();
   }

@@ -10,10 +10,12 @@
 //   scatter  : nodes from nodes.js [{ node, count }]
 //   enemies  : [{ type (from enemies.js), count }]
 //   respawn  : seconds between enemy respawns while you stay on the map
+//   regrow   : (home) seconds before a cut tree / mined rock / picked bush grows back.
+//              Counts real time, also while the game is closed. Other maps refill on every visit.
 
 export const MAPS = {
   home: {
-    name: 'Homestead', tier: 0, safe: true, size: [40, 34], ground: 'grass', seed: 11,
+    name: 'Homestead', tier: 0, safe: true, regrow: 24 * 60 * 60, size: [40, 34], ground: 'grass', seed: 11,
     desc: 'Your base. Safe. Build, craft and store your loot here.',
     buildArea: { x: 13, y: 10, w: 14, h: 12 },
     roads: 0, houses: [],
