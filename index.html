@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Scrapstead">
+<meta name="theme-color" content="#1c1f18">
+<title>Scrapstead</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="game"></div>
+<div id="vignette"></div>
+
+<div id="hud">
+  <div id="hud-left">
+    <div id="hp"><span class="heart">♥</span><div id="hp-bar"><div id="hp-fill"></div></div><span id="hp-text">100</span></div>
+    <div id="map-name"></div>
+  </div>
+  <div id="hud-right">
+    <div id="cogs-box"><img id="cog-ico" alt=""><span id="cogs">0</span></div>
+    <button id="btn-menu" aria-label="Menu">☰</button>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
+
+<div id="controls">
+  <div id="side-btns">
+    <button id="btn-eat" class="sbtn"><span class="sico">🍖</span><em id="eat-count">0</em><small>Eat</small></button>
+    <button id="btn-build" class="sbtn"><span class="sico">🔨</span><small>Build</small></button>
+    <button id="btn-craft" class="sbtn"><span class="sico">⚒</span><em id="craft-count"></em><small>Craft</small></button>
+    <button id="btn-bag" class="sbtn"><span class="sico">🎒</span><em id="bag-count"></em><small>Bag</small></button>
+  </div>
+  <button id="btn-action"><span>Swing</span></button>
+</div>
+
+<div id="place-bar"><span>Placing: <b id="place-name"></b> · walk to aim, tap the action button to place</span><button id="btn-cancel-place" class="btn small ghost">Done</button></div>
+
+<div id="overlay"><div id="panel"></div></div>
+<div id="loading">Loading…</div>
+
+<script src="lib/phaser.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

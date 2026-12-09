@@ -1,0 +1,41 @@
+import { BootScene, WorldScene } from './world.js';
+import { UI } from './ui.js';
+import { itemIcon } from './art.js';
+import * as ST from './state.js';
+const { save } = ST;
+window.ST = ST; // handy for debugging in the browser console
+
+const DPR = Math.min(window.devicePixelRatio || 1, 3);
+const size = () => [Math.round(window.innerWidth * DPR), Math.round(window.innerHeight * DPR)];
+
+UI.init();
+document.getElementById('cog-ico').src = itemIcon('cogs');
+
+const [w, h] = size();
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: w, height: h,
+  backgroundColor: '#14160f',
+  physics: { default: 'arcade', arcade: { debug: false } },
+  scale: { mode: Phaser.Scale.NONE, zoom: 1 / DPR },
+  render: { antialias: true, pixelArt: false, powerPreference: 'high-performance' },
+  input: { keyboard: true, mouse: false, touch: false },
+  scene: [BootScene, WorldScene],
+  callbacks: { postBoot: () => { document.getElementById('loading').remove(); } },
+});
+window.GAME = game;
+
+function onResize() {
+  const [w, h] = size();
+  game.scale.resize(w, h);
+  game.scale.setZoom(1 / DPR);
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
+
+// offline support
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW failed', e));
+}
+setInterval(() => save(), 30000);

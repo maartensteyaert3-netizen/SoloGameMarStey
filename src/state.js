@@ -1,0 +1,127 @@
+// Game state, inventory helpers, crafting/building timers and saving.
+import { ITEMS, HAND } from './data/items.js';
+import { RECIPES } from './data/recipes.js';
+import { BUILDINGS } from './data/buildings.js';
+
+const SAVE_KEY = 'scrapstead-save-v1';
+export const BAG_SLOTS = 24;
+export const RUSH_SECONDS_PER_COG = 20;
+
+export function newState() {
+  const inv = new Array(BAG_SLOTS).fill(null);
+  return {
+    v: 1, hp: 100, maxHp: 100, cogs: 10, map: 'home', pos: null,
+    inv, buildings: [], jobs: [], bags: [], nextId: 1,
+    stats: { kills: 0, gathered: 0, crafted: 0 }, seenIntro: false, created: Date.now(),
+  };
+}
+
+export let S = load() || newState();
+export function setState(s) { S = s; }
+
+// ---------- inventory ----------
+export function addItem(id, n = 1, store = S.inv) {
+  if (id === 'cogs') { S.cogs += n; return 0; }
+  const def = ITEMS[id]; if (!def) { console.warn('unknown item', id); return 0; }
+  if (def.durability) {
+    while (n > 0) { const i = store.indexOf(null); if (i < 0) break; store[i] = { id, n: 1, d: def.durability }; n--; }
+    return n;
+  }
+  for (const s of store) if (s && s.id === id && s.n < def.stack && n > 0) { const k = Math.min(n, def.stack - s.n); s.n += k; n -= k; }
+  while (n > 0) { const i = store.indexOf(null); if (i < 0) break; const k = Math.min(n, def.stack); store[i] = { id, n: k }; n -= k; }
+  return n; // leftover that did not fit
+}
+export function canFit(id, n, store = S.inv) {
+  if (id === 'cogs') return true;
+  const def = ITEMS[id]; let room = 0;
+  for (const s of store) { if (!s) room += def.durability ? 1 : def.stack; else if (s.id === id && !def.durability) room += def.stack - s.n; }
+  return room >= n;
+}
+export function count(id, store = S.inv) { let t = 0; for (const s of store) if (s && s.id === id) t += s.n; return t; }
+export function has(needs) { for (const k in needs) if (count(k) < needs[k]) return false; return true; }
+export function take(needs, store = S.inv) {
+  for (const k in needs) {
+    let n = needs[k];
+    for (let i = store.length - 1; i >= 0 && n > 0; i--) { const s = store[i]; if (s && s.id === k) { const t = Math.min(n, s.n); s.n -= t; n -= t; if (s.n <= 0) store[i] = null; } }
+  }
+}
+export function bestTool(kind) {
+  // returns { slot, power, weapon } of the best item for 'axe' | 'pick' | 'weapon'
+  let best = { slot: -1, power: HAND.power, weapon: HAND.weapon };
+  S.inv.forEach((s, i) => {
+    if (!s) return; const d = ITEMS[s.id];
+    if (kind === 'weapon') { if (d.weapon && d.weapon > best.weapon) best = { slot: i, power: d.power || 1, weapon: d.weapon }; }
+    else if (d.tool === kind && d.power > best.power) best = { slot: i, power: d.power, weapon: d.weapon || HAND.weapon };
+  });
+  return best;
+}
+export function wear(slot) {
+  if (slot < 0) return null;
+  const s = S.inv[slot]; if (!s || s.d == null) return null;
+  s.d -= 1;
+  if (s.d <= 0) { S.inv[slot] = null; return ITEMS[s.id].name; }
+  return null;
+}
+
+// ---------- crafting jobs ----------
+export function stationBuilt(station) {
+  if (!station) return true;
+  const now = Date.now();
+  return S.buildings.some(b => BUILDINGS[b.type].station === station && b.doneAt <= now);
+}
+export function canCraft(r) { return has(r.needs) && (!r.station || (S.map === 'home' && stationBuilt(r.station))); }
+export function queueCraft(ri) {
+  const r = RECIPES[ri]; if (!canCraft(r)) return false;
+  const st = r.station || 'hand';
+  if (S.jobs.filter(j => j.station === st).length >= 6) return 'full';
+  take(r.needs);
+  const last = S.jobs.filter(j => j.station === st).reduce((m, j) => Math.max(m, j.endAt), Date.now());
+  S.jobs.push({ ri, out: r.out, n: r.count, station: st, endAt: last + r.time * 1000, dur: r.time * 1000 });
+  return true;
+}
+export function rushCost(endAt) { return Math.max(1, Math.ceil((endAt - Date.now()) / 1000 / RUSH_SECONDS_PER_COG)); }
+export function rushJob(job) {
+  const cost = rushCost(job.endAt); if (S.cogs < cost) return false;
+  S.cogs -= cost; const saved = job.endAt - Date.now();
+  for (const j of S.jobs) if (j !== job && j.station === job.station && j.endAt > job.endAt) j.endAt -= saved;
+  job.endAt = Date.now(); return true;
+}
+// Collect finished jobs into the bag. Returns list of finished item names.
+export function collectJobs() {
+  const now = Date.now(); const got = [];
+  for (const j of [...S.jobs]) {
+    if (j.endAt > now) continue;
+    if (!canFit(j.out, j.n)) continue;
+    addItem(j.out, j.n); S.jobs.splice(S.jobs.indexOf(j), 1); S.stats.crafted++;
+    got.push(`${ITEMS[j.out].name}${j.n > 1 ? ' x' + j.n : ''}`);
+  }
+  return got;
+}
+
+// ---------- saving ----------
+export function save() { try { S.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(S)); return true; } catch (e) { console.error(e); return false; } }
+function migrate(s) {
+  const d = newState();
+  for (const k in d) if (s[k] === undefined) s[k] = d[k];
+  while (s.inv.length < BAG_SLOTS) s.inv.push(null);
+  return s;
+}
+export function load() {
+  try { const t = localStorage.getItem(SAVE_KEY); if (!t) return null; return migrate(JSON.parse(t)); } catch (e) { console.error(e); return null; }
+}
+export function exportCode() {
+  save();
+  const json = JSON.stringify(S);
+  return 'SCRAP1:' + btoa(unescape(encodeURIComponent(json)));
+}
+export function importCode(code) {
+  code = (code || '').trim();
+  let json;
+  if (code.startsWith('SCRAP1:')) json = decodeURIComponent(escape(atob(code.slice(7))));
+  else if (code.startsWith('{')) json = code;
+  else throw new Error('This does not look like a save code.');
+  const s = JSON.parse(json);
+  if (!s || !Array.isArray(s.inv)) throw new Error('Save data is incomplete.');
+  localStorage.setItem(SAVE_KEY, JSON.stringify(migrate(s)));
+}
+export function wipeSave() { localStorage.removeItem(SAVE_KEY); }
