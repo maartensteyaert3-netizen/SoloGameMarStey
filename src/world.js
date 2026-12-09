@@ -741,7 +741,12 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: n.spr, x: { from: n.x + 3, to: n.x }, duration: 120, ease: 'Bounce.out' });
     this.burst(n.x, n.y - 20, def.tool === 'axe' ? 0x8a6a44 : def.tool === 'pick' ? 0x9a9890 : 0x6a8a40, 4);
     const drops = rollDrops(def.hit, dmg);
-    if (n.hp <= 0) { this.depleteNode(n); this.dropLoot(rollDrops(def.done), n.x, n.y + 4); }
+    if (n.hp <= 0) {
+      this.depleteNode(n);
+      // gathering goes straight into the backpack; only nodes marked lootPile leave a pile to pick from
+      if (def.lootPile) this.dropLoot(rollDrops(def.done), n.x, n.y + 4);
+      else Object.entries(rollDrops(def.done)).forEach(([k, v]) => drops[k] = (drops[k] || 0) + v);
+    }
     this.giveDrops(drops, n.x, n.y - 50);
     S.stats.gathered++;
   }
