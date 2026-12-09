@@ -1,16 +1,16 @@
 // HTML menus and HUD drawn on top of the game canvas.
 import { ITEMS } from './data/items.js';
-import { RECIPES } from './data/recipes.js';
+import { RECIPES, STATIONS } from './data/recipes.js';
 import { BUILDINGS } from './data/buildings.js';
 import { MAPS, MAP_ORDER } from './data/maps.js';
-import { S, save, addItem, count, avail, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG } from './state.js';
+import { S, save, addItem, count, avail, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG, EQUIP_SLOTS, slotFor, equip, unequip, armorReduce } from './state.js';
 import { itemIcon, textureIcon, wallTex, doorTex } from './art.js';
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const scene = () => window.SCENE;
 const icon = id => `<img class="ico" data-item="${id}" src="${itemIcon(id, ITEMS[id] && ITEMS[id].color)}" alt="">`;
-const STATION_NAMES = { hand: 'By hand', workbench: 'Workbench', campfire: 'Campfire', furnace: 'Furnace' };
+const STATION_NAMES = STATIONS;
 
 function fmt(s) {
   s = Math.max(0, Math.ceil(s));
@@ -57,6 +57,11 @@ export const UI = {
     const rel = () => { act.classList.remove('down'); scene() && scene().actionRelease(); };
     act.addEventListener('pointerup', rel); act.addEventListener('pointercancel', rel);
 
+    const sh = $('#btn-shoot');
+    sh.addEventListener('pointerdown', e => { e.preventDefault(); sh.setPointerCapture(e.pointerId); sh.classList.add('down'); const s = scene(); if (s) { s.shootHeld = true; s.shoot(); } });
+    const srel = () => { sh.classList.remove('down'); if (scene()) scene().shootHeld = false; };
+    sh.addEventListener('pointerup', srel); sh.addEventListener('pointercancel', srel);
+
     $('#btn-bag').onclick = () => this.openInventory();
     $('#btn-craft').onclick = () => this.openCraft();
     $('#btn-build').onclick = () => this.openBuild();
@@ -99,6 +104,9 @@ export const UI = {
     const used = S.inv.filter(Boolean).length;
     $('#bag-count').textContent = `${used}/${S.inv.length}`;
     $('#bag-count').classList.toggle('full', used === S.inv.length);
+    const rg = S.equip.ranged, rd = rg && ITEMS[rg.id].ranged;
+    $('#btn-shoot').classList.toggle('on', !!rd);
+    if (rd) { const n = rd.ammo ? count(rd.ammo) : '∞'; const a = $('#ammo-count'); a.textContent = n; a.classList.toggle('out', n === 0); }
     const jobs = S.jobs.length;
     $('#craft-count').textContent = jobs || '';
     $('#craft-count').style.display = jobs ? '' : 'none';
@@ -177,6 +185,18 @@ export const UI = {
   },
   openInventory(sel = -1) {
     const b = this.open('inv', `Backpack <small>${S.inv.filter(Boolean).length}/${S.inv.length}</small>`, sel);
+    const eq = el('div', 'equip-row');
+    for (const [k, name] of Object.entries(EQUIP_SLOTS)) {
+      const s = S.equip[k]; const d = s && ITEMS[s.id];
+      const c = el('button', 'slot eq' + (s ? '' : ' empty'));
+      c.innerHTML = (s ? icon(s.id) + `<i class="dur"><i style="width:${s.d / d.durability * 100}%"></i></i>` : '') + `<small>${name}</small>`;
+      c.onclick = () => { if (!s) { this.toast(`Nothing worn on ${name.toLowerCase()}. Tap gear in your backpack to equip it.`); return; }
+        if (!unequip(k)) this.toast('Backpack full.'); else { this.toast(`${d.name} → backpack`); save(); this.refresh(); this.openInventory(-1); } };
+      eq.appendChild(c);
+    }
+    const red = Math.round(armorReduce() * 100);
+    eq.appendChild(el('div', 'eq-stat', `🛡 ${red}%<br><small>less damage</small>`));
+    b.appendChild(eq);
     b.appendChild(this.slotGrid(S.inv, i => this.openInventory(S.inv[i] ? i : -1), sel));
     const s = S.inv[sel];
     const info = el('div', 'info');
@@ -184,12 +204,15 @@ export const UI = {
       const d = ITEMS[s.id];
       info.innerHTML = `<div class="ititle">${icon(s.id)}<div><b>${d.name}</b>${s.n > 1 ? ' x' + s.n : ''}<br><small>${d.desc || ''}</small></div></div>` +
         (d.durability ? `<p>Durability: ${s.d} / ${d.durability} uses</p>` : '') +
+        (d.armor ? `<p>Armor: ${Math.round(d.armor.reduce * 100)}% less damage (${EQUIP_SLOTS[d.armor.slot]})</p>` : '') +
+        (d.ranged ? `<p>Ranged damage: ${d.ranged.dmg} · Range: ${Math.round(d.ranged.range / 64)} tiles${d.ranged.ammo ? ` · Ammo: ${ITEMS[d.ranged.ammo].name}` : ''}</p>` : '') +
         (d.weapon ? `<p>Damage: ${d.weapon}${d.tool ? ` · ${d.tool === 'axe' ? 'Chopping' : 'Mining'} power: ${d.power}x` : ''}</p>` : '');
       const row = el('div', 'row');
+      if (slotFor(s.id)) { const q = el('button', 'btn', 'Equip'); q.onclick = () => { equip(sel); save(); this.toast(`Equipped ${d.name}.`); this.refresh(); this.openInventory(S.inv[sel] ? sel : -1); }; row.appendChild(q); }
       if (d.food || d.heal) { const e = el('button', 'btn', d.food ? 'Eat' : 'Use'); e.onclick = () => { this.consume(sel); this.openInventory(S.inv[sel] ? sel : -1); }; row.appendChild(e); }
       const dr = el('button', 'btn ghost', 'Throw away'); dr.onclick = () => { if (confirm(`Throw away ${d.name}${s.n > 1 ? ' x' + s.n : ''}?`)) { S.inv[sel] = null; save(); this.openInventory(-1); this.refresh(); } };
       row.appendChild(dr); info.appendChild(row);
-    } else info.innerHTML = `<p class="muted">Tap an item to see it. Tools and weapons are used automatically: the best axe for trees, the best pickaxe for rocks and wrecks, the strongest weapon for zombies.</p>
+    } else info.innerHTML = `<p class="muted">Tap an item to see it. Armor and the bow need to be equipped (they show in the row above). Tools and melee weapons are used automatically: the best axe for trees, the best pickaxe for rocks and wrecks, the strongest weapon for zombies.</p>
       <p class="muted">Zombies slain: ${S.stats.kills} · Things crafted: ${S.stats.crafted}</p>`;
     b.appendChild(info);
   },
@@ -233,7 +256,7 @@ export const UI = {
       b.appendChild(q);
     }
     const tabs = el('div', 'tabs');
-    for (const [k, n] of [['all', 'All'], ['hand', 'By hand'], ['workbench', 'Workbench'], ['campfire', 'Campfire'], ['furnace', 'Furnace']]) {
+    for (const [k, n] of [['all', 'All'], ...Object.entries(STATIONS)]) {
       const t = el('button', 'tab' + (k === filter ? ' on' : ''), n); t.onclick = () => this.openCraft(k); tabs.appendChild(t);
     }
     b.appendChild(tabs);
@@ -259,7 +282,7 @@ export const UI = {
     const b = this.open('build', 'Build');
     b.appendChild(el('p', 'muted', 'Pick something, tap the ground where you want it, then press Place. Construction takes real time and keeps going while the game is closed.'));
     for (const [type, d] of Object.entries(BUILDINGS)) {
-      const key = d.floor ? 'b_floor' : d.door ? doorTex(scene(), 'h', false) : d.wall ? wallTex(scene(), d.wall.replace('wall_', ''), 10) : d.garden ? 'b_garden2' : 'b_' + type;
+      const key = d.floor ? (d.tex || 'b_floor') : d.door ? doorTex(scene(), 'h', false) : d.wall ? wallTex(scene(), d.wall.replace('wall_', ''), 10) : d.garden ? 'b_garden2' : 'b_' + type;
       const built = S.buildings.filter(x => x.type === type).length;
       const row = el('div', 'recipe');
       row.innerHTML = `<img class="ico big" src="${textureIcon(scene(), key)}"><div class="grow"><b>${d.name}</b> <small class="tag">${fmt(d.time)}${d.max ? ` · ${built}/${d.max}` : ''}</small><br><small>${d.desc}</small><div class="needs">${needsHtml(d.cost)}</div></div>`;
@@ -296,6 +319,18 @@ export const UI = {
       b.appendChild(this.slotGrid(S.inv, i => { const s = S.inv[i]; if (!s) return; let left; if (s.d != null) { const k = bld.store.indexOf(null); if (k >= 0) { bld.store[k] = s; left = 0; } else left = 1; } else left = addItem(s.id, s.n, bld.store); if (s.d != null) { if (!left) S.inv[i] = null; } else if (left) s.n = left; else S.inv[i] = null; if (left) this.toast('Chest full.'); else this.toast(`${ITEMS[s.id].name}${s.n > 1 ? ' x' + s.n : ''} → chest`); save(); this.refresh(); this.openBuilding(bld); }));
       const all = el('button', 'btn wide', 'Store all resources'); all.onclick = () => { S.inv.forEach((s, i) => { if (!s || s.d != null || ITEMS[s.id].food || ITEMS[s.id].heal) return; const left = addItem(s.id, s.n, bld.store); if (left) s.n = left; else S.inv[i] = null; }); save(); this.refresh(); this.openBuilding(bld); };
       b.appendChild(all);
+    } else if (d.rain) {
+      const R0 = d.rain; const since = bld.lastAt || bld.doneAt;
+      const ready = Math.min(R0.cap, Math.floor((now - since) / 1000 / R0.every));
+      b.appendChild(el('p', null, d.desc));
+      b.appendChild(el('p', null, `${icon('water')} <b>${ready}</b> / ${R0.cap} water ready`));
+      if (ready < R0.cap) { const r = el('div', 'job'); const next = since + (ready + 1) * R0.every * 1000; r.dataset.end = next; r.dataset.dur = R0.every * 1000;
+        r.innerHTML = `<div class="grow"><b>Next water</b><div class="bar"><i></i></div></div><span class="tleft"></span>`; b.appendChild(r); }
+      const c = el('button', 'btn wide', `Collect ${ready} water`); c.disabled = ready < 1;
+      c.onclick = () => { const left = addItem('water', ready); const got = ready - left;
+        bld.lastAt = ready >= R0.cap ? now : since + got * R0.every * 1000;
+        if (left) this.toast('Backpack full.'); if (got) this.toast(`+${got} Water`); save(); this.refresh(); this.openBuilding(bld); };
+      b.appendChild(c);
     } else if (d.garden) {
       const G = d.garden;
       if (!bld.plantedAt) {

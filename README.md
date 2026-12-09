@@ -17,14 +17,20 @@ send the code or file to yourself, then **Import** on the new phone.
 
 ## How the game works
 
-- **Homestead** (safe): build a workbench, campfire, furnace, chests, garden beds and walls.
-- **Pine Hollow** (tier 1): wood, stone, berries, mushrooms, a few shamblers.
+- **Homestead** (safe): build a workbench, campfire, furnace, sawmill, tailor table, anvil, chests,
+  garden beds, a rain collector, a bed (heal 3x faster), walls, fences, doors and decorations.
+- **Pine Hollow** (tier 1): wood, stone, iron ore, herbs, berries, mushrooms, boars (leave you alone
+  unless you hit them; drop meat and leather) and a few shamblers.
 - **Ashgrove Street** (tier 2): wrecked cars, ruined houses, crates, a crashed drone; runners and a brute.
 - Crafting and building run on real-time timers (they keep going while the game is closed).
   **Cogs** finish any timer instantly; they drop from crates, wrecks and zombies.
 - If you die, everything you carried drops in a bag where you fell. Nothing can take it.
 - Tools and weapons are picked automatically (best axe for trees, best pickaxe for rocks/wrecks,
   strongest weapon for zombies) and last hundreds to thousands of uses.
+- **Armor** (head, body, feet) and the **bow** are equipped from the backpack. Armor cuts damage
+  (up to 75%) and drops in your death bag with everything else. The bow auto-aims at the nearest
+  enemy in range and uses arrows; ranged weapons are defined by `ranged: { dmg, range, rate, ammo, speed, proj }`
+  in `items.js`, so firearms can be added later as data.
 
 ## Adding content
 
@@ -32,11 +38,11 @@ All game content lives in simple data files in `src/data/`:
 
 | File | What's in it |
 |---|---|
-| `items.js` | every item: stack size, food value, tool power, weapon damage, durability |
+| `items.js` | every item: stack size, food value, tool power, weapon damage, durability, armor, ranged |
 | `recipes.js` | crafting recipes, which station they need, and their time |
 | `buildings.js` | base buildings: cost, build time, size, storage, garden |
 | `nodes.js` | trees, rocks, crates, cars, drones: hits needed and drops |
-| `enemies.js` | zombie types: health, speed, damage, drops |
+| `enemies.js` | zombies and animals: health, speed, damage, drops, passive |
 | `maps.js` | maps: size, houses, roads, what spawns and how many enemies |
 
 To add a new map, add an entry in `maps.js` and its id to `MAP_ORDER`. New items without custom art

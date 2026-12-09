@@ -2,6 +2,8 @@
 //   hp, speed (world units/sec), dmg per hit, rate = seconds between hits,
 //   aggro = how close you must be before it chases you,
 //   drops: [item, min, max, chance]
+//   passive: true = minds its own business until you hit it
+//   direct : true = drops go straight into your backpack (animals); otherwise a loot pile
 //   texture: base texture key from art.js ('zombie' or 'robot' later), tint optional, scale optional
 
 export const ENEMIES = {
@@ -11,4 +13,6 @@ export const ENEMIES = {
             drops: [['cloth', 1, 1, 0.4], ['cogs', 1, 4, 0.7]] },
   brute:  { name: 'Brute', texture: 'zombie3', hp: 140, speed: 55, dmg: 16, rate: 1.8, aggro: 300, scale: 1.25,
             drops: [['cloth', 2, 4], ['cogs', 6, 12], ['parts', 1, 2, 0.4], ['canned_food', 1, 1, 0.5]] },
+  boar:   { name: 'Wild boar', texture: 'boar', hp: 50, speed: 140, dmg: 8, rate: 1.2, aggro: 0, passive: true, direct: true,
+            drops: [['raw_meat', 2, 3], ['leather', 1, 2]] },
 };

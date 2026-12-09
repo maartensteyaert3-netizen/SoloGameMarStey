@@ -5,7 +5,7 @@ import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
 import { MAPS } from './data/maps.js';
 import { BUILDINGS } from './data/buildings.js';
-import { S, save, addItem, bestTool, wear, collectJobs, take, has } from './state.js';
+import { S, save, addItem, bestTool, wear, collectJobs, take, has, count, armorReduce, wearEquip } from './state.js';
 import { UI } from './ui.js';
 
 const SPEED = 230;
@@ -296,7 +296,7 @@ export class WorldScene extends Phaser.Scene {
   }
   texFor(type, rot, stage) {
     const def = BUILDINGS[type];
-    if (def.floor) return 'b_floor';
+    if (def.floor) return def.tex || 'b_floor';
     if (def.garden) return 'b_garden' + (stage || 0);
     const v = 'b_' + type + '_v';
     return rot % 2 && this.textures.exists(v) ? v : 'b_' + type;
@@ -364,6 +364,14 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: f, scaleY: { from: 1 / R, to: 1.25 / R }, scaleX: { from: 1 / R, to: 0.85 / R }, duration: 180, yoyo: true, repeat: -1 });
         this.tweens.add({ targets: gl, alpha: 0.25, duration: 260, yoyo: true, repeat: -1 });
         objs.push(f, gl);
+      }
+      if (def.light) {
+        if (def.flame) {
+          const f = this.add.image(x0 + w / 2, bottom - 50, 'flame').setOrigin(0.5, 1).setScale(0.5 / R).setDepth(bottom + 1);
+          this.tweens.add({ targets: f, scaleY: { from: 0.5 / R, to: 0.65 / R }, duration: 170, yoyo: true, repeat: -1 }); objs.push(f);
+        }
+        const gl = this.add.image(x0 + w / 2, bottom - 46, 'glow').setScale(2.4).setTint(def.light).setAlpha(0.4).setBlendMode(Phaser.BlendModes.ADD).setDepth(bottom + 2);
+        this.tweens.add({ targets: gl, alpha: def.flame ? 0.22 : 0.32, duration: def.flame ? 240 : 1400, yoyo: true, repeat: -1 }); objs.push(gl);
       }
       if (b.type === 'furnace') {
         const gl = this.add.image(x0 + w / 2, bottom - 14, 'glow').setScale(1.4).setTint(0xff7020).setAlpha(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(bottom + 2);
@@ -587,7 +595,8 @@ export class WorldScene extends Phaser.Scene {
     for (const e of this.enemies) {
       const dx = pz.x - e.z.x, dy = pz.y - e.z.y, d = Math.hypot(dx, dy);
       let vx = 0, vy = 0;
-      if (!this.dead && (d < e.def.aggro || e.angry && d < e.def.aggro * 2)) {
+      const chase = e.def.passive ? e.angry && d < 520 : d < e.def.aggro || e.angry && d < e.def.aggro * 2;
+      if (!this.dead && chase) {
         e.angry = true;
         if (d > 40) { vx = dx / d * e.def.speed; vy = dy / d * e.def.speed; }
         else if (now - e.lastHit > e.def.rate * 1000) { e.lastHit = now; this.hurtPlayer(e.def.dmg, e); }
@@ -616,6 +625,11 @@ export class WorldScene extends Phaser.Scene {
     }
   }
   hurtPlayer(dmg, from) {
+    const red = armorReduce();
+    if (red > 0) {
+      dmg = Math.max(1, Math.round(dmg * (1 - red)));
+      for (const k of ['head', 'body', 'feet']) { const broke = wearEquip(k); if (broke) UI.toast(`Your ${broke} broke!`); }
+    }
     S.hp = Math.max(0, S.hp - dmg);
     this.player.spr.setTint(0xff7070); this.time.delayedCall(140, () => this.player.spr.clearTint());
     this.cameras.main.shake(120, 0.004);
@@ -625,7 +639,9 @@ export class WorldScene extends Phaser.Scene {
   }
   die() {
     if (this.dead) return; this.dead = true;
-    const items = S.inv.filter(Boolean);
+    // armor and the ranged weapon you wear go into the bag too
+    const items = [...S.inv.filter(Boolean), ...Object.values(S.equip).filter(Boolean)];
+    for (const k in S.equip) S.equip[k] = null;
     if (items.length) S.bags.push({ map: this.mapId, x: this.player.z.x, y: this.player.z.y, items: items.map(s => ({ ...s })), at: Date.now() });
     S.inv = S.inv.map(() => null);
     S.hp = S.maxHp; S.map = 'home'; S.pos = null;
@@ -667,7 +683,7 @@ export class WorldScene extends Phaser.Scene {
     if (t.kind === 'bag') return ['Pick up', 'bag'];
     if (t.kind === 'loot') return ['Open', 'loot'];
     if (t.kind === 'travel') return ['Travel', 'travel'];
-    if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : 'Edit', 'building']; }
+    if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : d.rain ? 'Water' : 'Edit', 'building']; }
     const n = t.obj;
     const verb = n.def.tool === 'axe' ? 'Chop' : n.type === 'rock' ? 'Mine' : n.def.tool === 'pick' ? 'Salvage' : n.type === 'crate' ? 'Search' : 'Gather';
     return [verb, n.type];
@@ -710,14 +726,40 @@ export class WorldScene extends Phaser.Scene {
     this.faceTo(e.z.x, e.z.y);
     this.swingFx(e.z.x, e.z.y - 30);
     const w = bestTool('weapon');
-    e.hp -= w.weapon; e.angry = true;
     const broke = wear(w.slot); if (broke) UI.toast(`Your ${broke} broke!`);
+    this.damageEnemy(e, w.weapon, 260);
+  }
+  damageEnemy(e, dmg, knock = 0) {
+    if (!this.enemies.includes(e)) return;
+    e.hp -= dmg; e.angry = true;
     const dx = e.z.x - this.player.z.x, dy = e.z.y - this.player.z.y, l = Math.hypot(dx, dy) || 1;
-    e.knock = { x: dx / l * 260, y: dy / l * 260, t: this.time.now + 110 };
+    if (knock) e.knock = { x: dx / l * knock, y: dy / l * knock, t: this.time.now + 110 };
     e.spr.setTintFill(0xffffff); this.time.delayedCall(80, () => e.spr.active && e.spr.clearTint());
-    this.floatText(e.z.x, e.z.y - 70, String(w.weapon), '#ffffff');
+    this.floatText(e.z.x, e.z.y - 70, String(dmg), '#ffffff');
     this.burst(e.z.x, e.z.y - 30, 0x803030, 5);
     if (e.hp <= 0) this.killEnemy(e);
+    UI.refresh();
+  }
+  // Ranged weapons (bow now; guns later use the same data: dmg, range, rate, ammo, speed, proj).
+  // Auto-aims at the nearest enemy in range.
+  shoot() {
+    if (this.dead || this.placing) return;
+    const s = S.equip.ranged; if (!s) return;
+    const r = ITEMS[s.id].ranged; const now = this.time.now;
+    if (now - (this.lastShot || 0) < r.rate * 1000) return;
+    const pz = this.player.z;
+    let tgt = null, best = r.range;
+    for (const e of this.enemies) { const d = Math.hypot(e.z.x - pz.x, e.z.y - pz.y); if (d < best) { best = d; tgt = e; } }
+    if (!tgt) { if (!this._noTgtT || now - this._noTgtT > 1500) { this._noTgtT = now; UI.toast('Nothing in range.'); } return; }
+    if (r.ammo && count(r.ammo) < 1) { if (!this._noAmmoT || now - this._noAmmoT > 1500) { this._noAmmoT = now; UI.toast(`Out of ${ITEMS[r.ammo].name.toLowerCase()}s.`); } return; }
+    this.lastShot = now;
+    if (r.ammo) take({ [r.ammo]: 1 });
+    const broke = wearEquip('ranged'); if (broke) UI.toast(`Your ${broke} broke!`);
+    this.faceTo(tgt.z.x, tgt.z.y);
+    const sx = pz.x, sy = pz.y - 34, tx = tgt.z.x, ty = tgt.z.y - 30;
+    const p = this.add.image(sx, sy, r.proj).setScale(1 / R).setDepth(1e6).setRotation(Math.atan2(ty - sy, tx - sx));
+    this.tweens.add({ targets: p, x: tx, y: ty, duration: Math.max(60, Math.hypot(tx - sx, ty - sy) / r.speed * 1000),
+      onComplete: () => { p.destroy(); this.damageEnemy(tgt, r.dmg, 120); } });
     UI.refresh();
   }
   killEnemy(e) {
@@ -726,7 +768,8 @@ export class WorldScene extends Phaser.Scene {
     const spr = e.spr; e.bar.destroy(); e.z.destroy();
     this.tweens.add({ targets: spr, alpha: 0, angle: 90, duration: 500, onComplete: () => spr.destroy() });
     S.stats.kills++;
-    this.dropLoot(rollDrops(e.def.drops), e.z.x, e.z.y);
+    if (e.def.direct) this.giveDrops(rollDrops(e.def.drops), e.z.x, e.z.y - 50);
+    else this.dropLoot(rollDrops(e.def.drops), e.z.x, e.z.y);
   }
   gather(n) {
     const def = n.def;
@@ -837,7 +880,11 @@ export class WorldScene extends Phaser.Scene {
         else if (!o.done && o.label) o.label.setText(fmtTime((b.doneAt - now) / 1000));
         if (def.garden && o.done) { const st = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1); if (o.stage !== st) this.drawBuilding(b); }
       }
-      if (S.hp < S.maxHp && !this.dead) { S.hp = Math.min(S.maxHp, S.hp + 0.5); }
+      if (S.hp < S.maxHp && !this.dead) {
+        // a finished bed makes healing at home three times faster
+        const bed = S.buildings.some(b => BUILDINGS[b.type].bed && b.doneAt <= now);
+        S.hp = Math.min(S.maxHp, S.hp + (bed ? 1.5 : 0.5));
+      }
     }
     // respawn nodes when the player is not right next to the spot
     const t = Date.now();
@@ -875,6 +922,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.updateEnemies(delta, time);
     this.updateOcclusion(delta);
+    if (this.shootHeld) this.shoot();
 
     // action button context
     if (!this._ctxT || time - this._ctxT > 120) {

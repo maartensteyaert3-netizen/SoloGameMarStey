@@ -24,12 +24,12 @@ export const MAPS = {
   },
   woods: {
     name: 'Pine Hollow', tier: 1, size: [60, 60], ground: 'grass', seed: 2024,
-    desc: 'Quiet forest with an old cabin. Wood, stone, food. A few shamblers.',
+    desc: 'Quiet forest with an old cabin. Wood, stone, iron ore, food and wild boars. A few shamblers.',
     roads: 0,
     houses: [ { count: 2, w: [5, 7], h: [4, 6], style: 'cabin' } ],
     scatter: [ { node: 'tree', count: 90 }, { node: 'deadtree', count: 10 }, { node: 'rock', count: 35 }, { node: 'bush', count: 30 },
-               { node: 'shrub', count: 30 }, { node: 'mushrooms', count: 28 }, { node: 'crate', count: 5 } ],
-    enemies: [ { type: 'zombie', count: 9 } ],
+               { node: 'shrub', count: 30 }, { node: 'mushrooms', count: 28 }, { node: 'crate', count: 5 }, { node: 'ore', count: 16 } ],
+    enemies: [ { type: 'zombie', count: 9 }, { type: 'boar', count: 5 } ],
     respawn: 60,
   },
   street: {
