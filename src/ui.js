@@ -3,7 +3,7 @@ import { ITEMS } from './data/items.js';
 import { RECIPES, STATIONS } from './data/recipes.js';
 import { BUILDINGS } from './data/buildings.js';
 import { MAPS, MAP_ORDER } from './data/maps.js';
-import { S, save, addItem, count, avail, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG, EQUIP_SLOTS, slotFor, equip, unequip, armorReduce } from './state.js';
+import { S, save, addItem, count, avail, has, take, canCraft, queueCraft, rushCost, rushJob, rushGroup, stationBuilt, canFit, exportCode, importCode, wipeSave, RUSH_SECONDS_PER_COG, EQUIP_SLOTS, slotFor, equip, unequip, armorReduce, builtCount, upgradeInfo, upgradeBuilding, refundOf, useBagUpgrade } from './state.js';
 import { itemIcon, textureIcon, wallTex, doorTex } from './art.js';
 
 const $ = s => document.querySelector(s);
@@ -11,6 +11,14 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const scene = () => window.SCENE;
 const icon = id => `<img class="ico" data-item="${id}" src="${itemIcon(id, ITEMS[id] && ITEMS[id].color)}" alt="">`;
 const STATION_NAMES = STATIONS;
+function buildingIcon(type) {
+  const d = BUILDINGS[type];
+  return d.floor ? (d.tex || 'b_floor') : d.door ? doorTex(scene(), 'h', false, typeof d.door === 'string' ? d.door : 'wood') : d.wall ? wallTex(scene(), d.wall.replace('wall_', ''), 10) : d.garden ? 'b_garden2' : 'b_' + type;
+}
+// the building that provides a station, and the stations a station page also shows (an upgraded station keeps the old recipes)
+const stationBuilding = st => Object.values(BUILDINGS).find(d => d.station === st);
+const stationsShown = st => { const d = stationBuilding(st); return [st, ...((d && d.also) || [])]; };
+const tierTag = id => (ITEMS[id] && ITEMS[id].tier ? ` <small class="tier-tag t${ITEMS[id].tier}">T${ITEMS[id].tier}</small>` : '');
 
 function fmt(s) {
   s = Math.max(0, Math.ceil(s));
@@ -202,13 +210,14 @@ export const UI = {
     const info = el('div', 'info');
     if (s) {
       const d = ITEMS[s.id];
-      info.innerHTML = `<div class="ititle">${icon(s.id)}<div><b>${d.name}</b>${s.n > 1 ? ' x' + s.n : ''}<br><small>${d.desc || ''}</small></div></div>` +
+      info.innerHTML = `<div class="ititle">${icon(s.id)}<div><b>${d.name}</b>${tierTag(s.id)}${s.n > 1 ? ' x' + s.n : ''}<br><small>${d.desc || ''}</small></div></div>` +
         (d.durability ? `<p>Durability: ${s.d} / ${d.durability} uses</p>` : '') +
         (d.armor ? `<p>Armor: ${Math.round(d.armor.reduce * 100)}% less damage (${EQUIP_SLOTS[d.armor.slot]})</p>` : '') +
         (d.ranged ? `<p>Ranged damage: ${d.ranged.dmg} · Range: ${Math.round(d.ranged.range / 64)} tiles${d.ranged.ammo ? ` · Ammo: ${ITEMS[d.ranged.ammo].name}` : ''}</p>` : '') +
         (d.weapon ? `<p>Damage: ${d.weapon}${d.tool ? ` · ${d.tool === 'axe' ? 'Chopping' : 'Mining'} power: ${d.power}x` : ''}</p>` : '');
       const row = el('div', 'row');
       if (slotFor(s.id)) { const q = el('button', 'btn', 'Equip'); q.onclick = () => { equip(sel); save(); this.toast(`Equipped ${d.name}.`); this.refresh(); this.openInventory(S.inv[sel] ? sel : -1); }; row.appendChild(q); }
+      if (d.bag) { const e = el('button', 'btn', 'Use'); e.onclick = () => { const r = useBagUpgrade(sel); if (r === true) { save(); this.toast(`Backpack now has ${S.inv.length} slots!`); this.refresh(); this.openInventory(-1); } else this.toast(r || 'Cannot use that.'); }; row.appendChild(e); }
       if (d.food || d.heal) { const e = el('button', 'btn', d.food ? 'Eat' : 'Use'); e.onclick = () => { this.consume(sel); this.openInventory(S.inv[sel] ? sel : -1); }; row.appendChild(e); }
       const dr = el('button', 'btn ghost', 'Throw away'); dr.onclick = () => { if (confirm(`Throw away ${d.name}${s.n > 1 ? ' x' + s.n : ''}?`)) { S.inv[sel] = null; save(); this.openInventory(-1); this.refresh(); } };
       row.appendChild(dr); info.appendChild(row);
@@ -237,7 +246,8 @@ export const UI = {
     const b = this.open('craft', 'Crafting', filter);
     this._jobCount = S.jobs.length;
     // each station has its own queue; a station's page shows only its own jobs
-    const jobs = S.jobs.filter(j => filter === 'all' || j.station === filter);
+    const shown = filter === 'all' ? null : stationsShown(filter);
+    const jobs = S.jobs.filter(j => !shown || shown.includes(j.station));
     const stations = [...new Set(jobs.map(j => j.station))];
     for (const st of stations) {
       const q = el('div', 'queue');
@@ -257,18 +267,19 @@ export const UI = {
     }
     const tabs = el('div', 'tabs');
     for (const [k, n] of [['all', 'All'], ...Object.entries(STATIONS)]) {
+      if (k !== 'all' && k !== 'hand' && k !== filter && !stationBuilt(k)) continue; // only stations you have
       const t = el('button', 'tab' + (k === filter ? ' on' : ''), n); t.onclick = () => this.openCraft(k); tabs.appendChild(t);
     }
     b.appendChild(tabs);
     RECIPES.forEach((r, ri) => {
-      const st = r.station || 'hand'; if (filter !== 'all' && filter !== st) return;
+      const st = r.station || 'hand'; if (shown && !shown.includes(st)) return;
       const d = ITEMS[r.out];
       const row = el('div', 'recipe');
       let why = '';
-      if (r.station && !stationBuilt(r.station)) why = `Build a ${STATION_NAMES[r.station]} at home`;
+      if (r.station && !stationBuilt(r.station)) { const sb = stationBuilding(r.station); why = sb && sb.from ? `Upgrade your ${BUILDINGS[sb.from].name} to a ${sb.name}` : `Build a ${STATION_NAMES[r.station]} at home`; }
       else if (r.station && S.map !== 'home') why = 'Go home to use it';
       else if (!has(r.needs)) why = 'Missing materials';
-      row.innerHTML = `${icon(r.out)}<div class="grow"><b>${d.name}${r.count > 1 ? ' x' + r.count : ''}</b> <small class="tag">${STATION_NAMES[st]} · ${fmt(r.time)}</small><div class="needs">${needsHtml(r.needs)}</div>${why ? `<small class="why">${why}</small>` : ''}</div>`;
+      row.innerHTML = `${icon(r.out)}<div class="grow"><b>${d.name}${r.count > 1 ? ' x' + r.count : ''}</b>${tierTag(r.out)} <small class="tag">${STATION_NAMES[st]} · ${fmt(r.time)}</small><div class="needs">${needsHtml(r.needs)}</div>${why ? `<small class="why">${why}</small>` : ''}</div>`;
       const btn = el('button', 'btn', 'Craft'); btn.disabled = !canCraft(r);
       btn.onclick = () => { const ok = queueCraft(ri); if (ok === 'full') this.toast('That queue is full.'); else if (ok) { this.toast(`Started: ${d.name}`); save(); } this.openCraft(filter); this.refresh(); };
       row.appendChild(btn); b.appendChild(row);
@@ -282,14 +293,30 @@ export const UI = {
     const b = this.open('build', 'Build');
     b.appendChild(el('p', 'muted', 'Pick something, tap the ground where you want it, then press Place. Construction takes real time and keeps going while the game is closed.'));
     for (const [type, d] of Object.entries(BUILDINGS)) {
-      const key = d.floor ? (d.tex || 'b_floor') : d.door ? doorTex(scene(), 'h', false) : d.wall ? wallTex(scene(), d.wall.replace('wall_', ''), 10) : d.garden ? 'b_garden2' : 'b_' + type;
-      const built = S.buildings.filter(x => x.type === type).length;
+      if (d.from) continue; // made by upgrading another building
+      const key = buildingIcon(type);
+      const built = builtCount(type);
       const row = el('div', 'recipe');
       row.innerHTML = `<img class="ico big" src="${textureIcon(scene(), key)}"><div class="grow"><b>${d.name}</b> <small class="tag">${fmt(d.time)}${d.max ? ` · ${built}/${d.max}` : ''}</small><br><small>${d.desc}</small><div class="needs">${needsHtml(d.cost)}</div></div>`;
       const btn = el('button', 'btn', 'Build'); btn.disabled = !has(d.cost) || (d.max && built >= d.max);
       btn.onclick = () => { this.close(); scene().startPlacement(type); this.showPlaceBar('Placing: ' + d.name, d); };
       row.appendChild(btn); b.appendChild(row);
     }
+  },
+  // upgrade section for a finished building that can be upgraded in place
+  upgradeSection(bld, box) {
+    const u = upgradeInfo(bld.type); if (!u) return;
+    const t = BUILDINGS[u.to];
+    box.appendChild(el('h3', null, 'Upgrade'));
+    const row = el('div', 'recipe');
+    row.innerHTML = `<img class="ico big" src="${textureIcon(scene(), buildingIcon(u.to))}"><div class="grow"><b>${t.name}</b> <small class="tag">${fmt(u.time)}</small><br><small>${t.desc}</small><div class="needs">${needsHtml(u.cost)}</div>${BUILDINGS[bld.type].station ? '<small class="muted">It keeps working while it is being upgraded.</small>' : ''}</div>`;
+    const btn = el('button', 'btn', 'Upgrade'); btn.disabled = !has(u.cost);
+    btn.onclick = () => {
+      if (!upgradeBuilding(bld)) { this.toast('Not enough materials.'); return; }
+      save(); const sc = scene(); sc.drawBuilding(bld); if (t.wall || t.door) sc.refreshWallsAround(bld.tx, bld.ty);
+      this.toast(`Upgrading to ${t.name}.`); this.refresh(); this.openBuilding(bld);
+    };
+    row.appendChild(btn); box.appendChild(row);
   },
   showPlaceBar(text, def) {
     $('#place-bar').classList.add('on'); $('#place-name').textContent = text; document.body.classList.add('placing');
@@ -304,10 +331,13 @@ export const UI = {
     const now = Date.now();
     if (bld.doneAt > now) {
       const r = el('div', 'job'); r.dataset.end = bld.doneAt; r.dataset.dur = d.time * 1000;
-      r.innerHTML = `<div class="grow"><b>Under construction</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
+      const dur = bld.prevType && upgradeInfo(bld.prevType) ? upgradeInfo(bld.prevType).time : d.time; r.dataset.dur = dur * 1000;
+      r.innerHTML = `<div class="grow"><b>${bld.prevType ? 'Upgrading to ' + d.name : 'Under construction'}</b><div class="bar"><i></i></div></div><span class="tleft"></span>`;
       const rb = el('button', 'btn small rush'); rb.onclick = () => { const c = rushCost(bld.doneAt); if (S.cogs >= c) { S.cogs -= c; bld.doneAt = Date.now(); save(); scene().tick(); this.close(); } };
       r.appendChild(rb); b.appendChild(r);
       b.appendChild(el('p', 'muted', `Cogs finish timers instantly: 1 cog per ${RUSH_SECONDS_PER_COG} seconds left. Find them in crates, wrecks and on zombies.`));
+      const pd = bld.prevType && BUILDINGS[bld.prevType];
+      if (pd && pd.station) { const o = el('button', 'btn wide', `Open ${pd.name} recipes`); o.onclick = () => this.openCraft(pd.station); b.appendChild(o); }
     } else if (d.station) {
       b.appendChild(el('p', null, d.desc));
       const o = el('button', 'btn wide', `Open ${d.name} recipes`); o.onclick = () => this.openCraft(d.station); b.appendChild(o);
@@ -354,6 +384,7 @@ export const UI = {
       }
     } else b.appendChild(el('p', null, d.desc));
 
+    if (bld.doneAt <= now) this.upgradeSection(bld, b);
     b.appendChild(el('h3', null, 'Edit'));
     const row = el('div', 'row edit-row');
     const mv = el('button', 'btn', '✥ Move'); mv.onclick = () => { this.close(); scene().startMove(bld); this.showPlaceBar('Moving: ' + d.name, d); };
@@ -362,7 +393,7 @@ export const UI = {
     const rm = el('button', 'btn danger', '✕ Remove');
     rm.onclick = () => {
       if (bld.store && bld.store.some(Boolean)) { this.toast('Empty the chest first.'); return; }
-      const refund = Object.entries(d.cost);
+      const refund = Object.entries(refundOf(bld));
       const fits = refund.every(([k, n]) => canFit(k, n));
       if (!confirm(`Remove this ${d.name}? You get all materials back${fits ? '' : ' (your backpack is too full for some of them, they will be lost)'}.`)) return;
       for (const [k, n] of refund) addItem(k, n);
@@ -454,7 +485,8 @@ export const UI = {
       <li><b>Craft</b> a stone axe and pickaxe first. They work twice as fast and last for hundreds of uses.</li>
       <li><b>Build</b> a workbench, campfire, furnace, chests and garden beds at home. Timers run in real time, even when the game is closed.</li>
       <li><b>Cogs</b> (top right) finish any timer instantly. You find them in crates, wrecks and on zombies.</li>
-      <li><b>Travel</b> from the signpost. Pine Hollow is calm, Ashgrove Street is dangerous but has scrap and tech.</li>
+      <li><b>Travel</b> from the signpost. Pine Hollow is calm, Ashgrove Street is dangerous but has scrap and tech, and the Rail Yard holds the best materials.</li>
+      <li><b>Tiers</b>: better tools let you gather better materials (old oaks need a metal axe, ironwood and titanium need steel). Tap a station or wall at home to upgrade it.</li>
       <li><b>If you fall</b>, your backpack stays where you died. Nothing can take it. You keep your base and cogs.</li>
       <li>The game saves by itself. Use Menu → Export save to move to another phone.</li></ul>`;
     const ok = el('button', 'btn wide', "Let's go"); ok.onclick = () => this.close(); b.appendChild(ok);

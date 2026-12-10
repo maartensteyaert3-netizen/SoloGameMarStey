@@ -89,10 +89,40 @@ export function wearEquip(slot) {
 }
 
 // ---------- crafting jobs ----------
+const servesStation = (d, station) => d && (d.station === station || (d.also && d.also.includes(station)));
 export function stationBuilt(station) {
   if (!station) return true;
   const now = Date.now();
-  return S.buildings.some(b => BUILDINGS[b.type].station === station && b.doneAt <= now);
+  // a station that is being upgraded keeps working as the old one until the upgrade is done
+  return S.buildings.some(b => b.doneAt <= now ? servesStation(BUILDINGS[b.type], station) : servesStation(BUILDINGS[b.prevType], station));
+}
+// how many of a building you have, counting upgraded versions of it (for 'max')
+export function builtCount(type) { return S.buildings.filter(b => b.type === type || BUILDINGS[b.type].from === type).length; }
+
+// ---------- upgrading buildings in place ----------
+export function upgradeInfo(type) {
+  const u = BUILDINGS[type].upgrade; if (!u) return null;
+  if (typeof u !== 'string') return u;
+  const t = BUILDINGS[u]; const cost = {};
+  for (const k in t.cost) cost[k] = Math.ceil(t.cost[k] / 2); // the old wall is already there: half price
+  return { to: u, cost, time: Math.ceil(t.time / 2) };
+}
+export function upgradeBuilding(b) {
+  const u = upgradeInfo(b.type); if (!u || b.doneAt > Date.now() || !has(u.cost)) return false;
+  take(u.cost);
+  const paid = { ...(b.paid || BUILDINGS[b.type].cost) }; for (const k in u.cost) paid[k] = (paid[k] || 0) + u.cost[k];
+  b.paid = paid; b.prevType = b.type; b.type = u.to; b.doneAt = Date.now() + u.time * 1000;
+  return true;
+}
+// what you get back when you remove a building: everything you put into it
+export function refundOf(b) { return b.paid || BUILDINGS[b.type].cost; }
+
+// ---------- backpack upgrades ----------
+export function useBagUpgrade(i) {
+  const s = S.inv[i]; const size = s && ITEMS[s.id].bag; if (!size) return false;
+  if (S.inv.length >= size) return 'Your backpack is already that big.';
+  S.inv[i] = null; while (S.inv.length < size) S.inv.push(null);
+  return true;
 }
 export function canCraft(r) { return has(r.needs) && (!r.station || (S.map === 'home' && stationBuilt(r.station))); }
 export function queueCraft(ri) {

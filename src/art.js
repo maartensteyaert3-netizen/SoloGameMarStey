@@ -389,6 +389,66 @@ function drawDeadTree(c, w, h) {
   branch(cx, 58, -Math.PI / 2 - 0.9, 14, 3.4, 3);
   branch(cx, 52, -Math.PI / 2 + 0.85, 15, 3.4, 3);
 }
+function drawBigOak(c, w, h) {
+  // a huge old oak: thick furrowed trunk, roots, wide dark canopy
+  const cx = w / 2;
+  shadow(c, cx + 10, h - 12, 46, 14, 0.45);
+  c.fillStyle = lin(c, cx - 14, 0, cx + 14, 0, ['#5e4a36', '#463626', '#261c12']);
+  c.beginPath(); c.moveTo(cx - 7, h - 62); c.lineTo(cx + 7, h - 62); c.lineTo(cx + 10, h - 16); c.quadraticCurveTo(cx + 18, h - 9, cx + 22, h - 7); c.lineTo(cx - 22, h - 7); c.quadraticCurveTo(cx - 16, h - 9, cx - 10, h - 16); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(18,12,6,0.55)'; c.lineWidth = 0.7;
+  for (let k = 0; k < 12; k++) { const px = cx + rr(-9, 9); c.beginPath(); c.moveTo(px, h - 60 + rr(0, 6)); c.quadraticCurveTo(px + rr(-2, 2), h - 36, px + rr(-1.5, 1.5) * 2, h - 12); c.stroke(); }
+  c.strokeStyle = 'rgba(200,180,150,0.18)'; c.lineWidth = 0.6; for (let k = 0; k < 5; k++) { const px = cx - rr(3, 8); c.beginPath(); c.moveTo(px, h - 58); c.lineTo(px - 1, h - 16); c.stroke(); }
+  for (const [dx, l] of [[-1, 16], [1, 14], [-1, 9]]) { c.fillStyle = '#3a2c1e'; c.beginPath(); c.moveTo(cx + dx * 8, h - 12); c.quadraticCurveTo(cx + dx * (8 + l * 0.6), h - 9, cx + dx * (8 + l), h - 5); c.lineTo(cx + dx * (6 + l), h - 4); c.quadraticCurveTo(cx + dx * 8, h - 6, cx + dx * 4, h - 8); c.fill(); }
+  stains(c, cx - 10, h - 40, 20, 30, 4, '#4a5a30', [0.3, 0.5], [2, 4]);
+  const base = '#36482a';
+  ell(c, cx + 3, 58, 52, 38, '#1e2816');
+  const clumps = [];
+  for (let k = 0; k < 22; k++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 34; clumps.push([cx + Math.cos(a) * d * 1.2, 56 + Math.sin(a) * d * 0.85, rr(13, 19)]); }
+  clumps.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, r] of clumps) leafClump(c, x, y, r, shade(base, rr(-8, 8)));
+  for (let k = 0; k < 7; k++) leafClump(c, cx - 16 + rr(-10, 18), 34 + rr(-6, 12), rr(8, 12), shade(base, 18));
+}
+function drawIronwood(c, w, h) {
+  // tall, dark, almost black-red trunk with sparse blue-green crown
+  const cx = w / 2;
+  shadow(c, cx + 8, h - 10, 30, 10, 0.45);
+  c.fillStyle = lin(c, cx - 8, 0, cx + 8, 0, ['#4a3230', '#2e1e1c', '#160e0c']);
+  c.beginPath(); c.moveTo(cx - 3.5, 30); c.lineTo(cx + 3.5, 30); c.lineTo(cx + 6.5, h - 10); c.lineTo(cx + 11, h - 6); c.lineTo(cx - 11, h - 6); c.lineTo(cx - 6.5, h - 10); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(160,90,70,0.3)'; c.lineWidth = 0.5; for (let k = 0; k < 9; k++) { const px = cx + rr(-5, 5); c.beginPath(); c.moveTo(px, 34); c.lineTo(px + rr(-1, 1), h - 10); c.stroke(); }
+  c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 0.6; for (let k = 0; k < 10; k++) { const y = rr(40, h - 14); c.beginPath(); c.moveTo(cx - 5, y); c.lineTo(cx + 5, y + rr(-1, 1)); c.stroke(); }
+  // a few branches
+  for (const [y, d] of [[60, -1], [52, 1], [44, -1]]) { c.strokeStyle = '#2a1a18'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx, y); c.quadraticCurveTo(cx + d * 10, y - 6, cx + d * 18, y - 14); c.stroke(); }
+  const base = '#2a3c38';
+  const cl = []; for (let k = 0; k < 20; k++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 30; cl.push([cx + Math.cos(a) * d * 1.15, 52 + Math.sin(a) * d * 1.1, rr(10, 14)]); }
+  cl.sort((a, b) => a[1] - b[1]);
+  ell(c, cx + 2, 56, 38, 40, '#141e1c');
+  for (const [x, y, r] of cl) leafClump(c, x, y, r, shade(base, rr(-6, 8)));
+  for (let k = 0; k < 6; k++) leafClump(c, cx - 12 + rr(-8, 14), 32 + rr(-6, 12), rr(7, 10), shade(base, 22));
+}
+function drawContainer(c, w, h, col) {
+  // a rusty shipping container, long side facing us; roof (top) + side face
+  const x0 = 6, x1 = w - 6, roofY = 10, faceY = 42, bot = h - 12;
+  shadow(c, w / 2 + 8, bot + 2, w / 2 - 6, 9, 0.5);
+  c.fillStyle = lin(c, 0, roofY, 0, faceY, [shade(col, 26), shade(col, 10)]); c.fillRect(x0, roofY, x1 - x0, faceY - roofY);
+  for (let x = x0 + 8; x < x1; x += 10) { c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(x, roofY, 1.4, faceY - roofY); c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(x + 1.4, roofY, 1, faceY - roofY); }
+  stains(c, x0, roofY, x1 - x0, faceY - roofY, 10, '#6a3a1a', [0.2, 0.4], [3, 9]);
+  stains(c, x0 + 20, roofY + 4, 40, 20, 3, '#3a4a2a', [0.2, 0.4], [3, 6]); // leaves and grime on the roof
+  speckle(c, x0, roofY, x1 - x0, faceY - roofY, 30, ['#7a6a3a', '#5a4a2a'], [0.6, 1.4]);
+  // side face with corrugation
+  c.fillStyle = lin(c, 0, faceY, 0, bot, [col, shade(col, -18), shade(col, -34)]); c.fillRect(x0, faceY, x1 - x0, bot - faceY);
+  for (let x = x0 + 3; x < x1 - 3; x += 6) { c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(x, faceY + 2, 1.6, bot - faceY - 4); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x + 3, faceY + 2, 1.6, bot - faceY - 4); }
+  // frame rails and corner posts
+  c.fillStyle = lin(c, 0, faceY, 0, faceY + 4, [shade(col, -10), shade(col, -40)]); c.fillRect(x0, faceY, x1 - x0, 4); c.fillRect(x0, bot - 5, x1 - x0, 5);
+  for (const x of [x0, x1 - 6]) { c.fillStyle = lin(c, x, 0, x + 6, 0, [shade(col, -6), shade(col, -44)]); c.fillRect(x, roofY, 6, bot - roofY); c.fillStyle = '#2a2420'; c.fillRect(x + 1.5, faceY + 2, 3, 3); c.fillRect(x + 1.5, bot - 6, 3, 3); }
+  // rust streaks running down
+  streaks(c, x0 + 6, faceY + 4, x1 - x0 - 12, bot - faceY - 8, 14, '#5a2a10', 0.35);
+  stains(c, x0, bot - 14, x1 - x0, 12, 10, '#6a3a1a', [0.25, 0.45], [3, 8]);
+  // faded stencil
+  c.fillStyle = 'rgba(230,224,210,0.35)'; c.font = 'bold 9px sans-serif'; c.fillText('SRX 4471 2', x0 + 20, faceY + 18);
+  c.fillRect(x0 + 20, faceY + 22, 46, 1.2);
+  // moss/grass at the base
+  stains(c, x0, bot - 4, x1 - x0, 6, 12, '#3e5228', [0.4, 0.6], [2, 5]);
+}
 function drawRock(c, w, h, v) {
   shadow(c, w / 2 + 4, h - 9, w / 2 - 4, 9, 0.45);
   const cx = w / 2, by = h - 10;
@@ -566,7 +626,8 @@ function drawHoloPost(c, w, h) {
 
 // ---------- walls ----------
 const WALL_STYLES = { fence: ['#8a6a44', '#6a5034', '#503a24'], concrete: ['#8a857a', '#6e695f', '#5c574e'], brick: ['#8a6a5a', '#7a4a3a', '#5e3a2e'], cabin: ['#7a6248', '#5e4630', '#4a3624'],
-  wood: ['#8a6a44', '#6a5034', '#503a24'], stone: ['#8a8a84', '#6a6a64', '#54544e'] };
+  wood: ['#8a6a44', '#6a5034', '#503a24'], stone: ['#8a8a84', '#6a6a64', '#54544e'],
+  hardwood: ['#6e5034', '#54382a', '#3e2a1e'], alloy: ['#a2acb6', '#7a848e', '#5e6670'] };
 // Paint a wall face texture into the rectangle (x1..x2, y0..y1).
 function wallFace(c, style, x1, x2, y0, y1) {
   const S = WALL_STYLES[style], w = x2 - x1, h = y1 - y0;
@@ -589,6 +650,27 @@ function wallFace(c, style, x1, x2, y0, y1) {
       const col = pick(['#7a7a74', '#86867e', '#6a6a64', '#8e8c84', '#5e5e58']); const ww = rr(12, 13.4);
       c.fillStyle = lin(c, x, y, x + ww, y + 8, [shade(col, 14), col, shade(col, -16)]); rrect(c, x + 0.7, y + 0.7, ww, 7.8, 2); c.fill();
     }
+  } else if (style === 'hardwood') {
+    // heavy upright timbers banded with steel, on a stone footing
+    const foot = Math.min(12, h * 0.25);
+    for (let x = x1 - (x1 % 9); x < x2; x += 9) woodPlank(c, x + 0.4, y0, 8.4, h - foot, pick(['#5e4028', '#6a4a2e', '#54381f', '#62442a']), true);
+    for (const yy of [y0 + 9, y1 - foot - 11]) {
+      c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x1, yy + 3, w, 1.2);
+      c.fillStyle = lin(c, 0, yy, 0, yy + 3.2, ['#9aa0a6', '#5a6066', '#3a3e42']); c.fillRect(x1, yy, w, 3.2);
+      for (let x = x1 + 4.5 - (x1 % 9); x < x2; x += 9) { ell(c, x, yy + 1.6, 0.9, 0.9, '#2a2e32'); ell(c, x - 0.3, yy + 1.2, 0.35, 0.35, 'rgba(255,255,255,0.5)'); }
+    }
+    for (let x = x1 - (x1 % 12); x < x2; x += 12) { const col = pick(['#7a7872', '#6a6862', '#86847c', '#5e5c56']); c.fillStyle = lin(c, x, y1 - foot, x + 11, y1, [shade(col, 14), col, shade(col, -18)]); rrect(c, x + 0.6, y1 - foot + 0.6, 11, foot - 1.2, 2); c.fill(); }
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x1, y1 - foot, w, 1.2);
+  } else if (style === 'alloy') {
+    // riveted brushed panels with a darker kick plate
+    c.fillStyle = lin(c, 0, y0, 0, y1, ['#b2bcc6', '#949ea8', '#727c86']); c.fillRect(x1, y0, w, h);
+    for (let k = 0; k < w * h / 10; k++) { const x = rr(x1, x2), y = rr(y0, y1); c.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)'; c.fillRect(x, y, rr(3, 9), 0.4); }
+    const seam = (x, y, ww, hh) => { c.fillStyle = 'rgba(20,24,28,0.5)'; c.fillRect(x, y, ww, hh); c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(x + (ww < hh ? 0.9 : 0), y + (ww < hh ? 0 : 0.9), ww < hh ? 0.6 : ww, ww < hh ? hh : 0.6); };
+    for (let x = x1 + 16 - (x1 % 16); x < x2; x += 16) seam(x, y0, 0.9, h);
+    seam(x1, y0 + h * 0.45, w, 0.9);
+    c.fillStyle = lin(c, 0, y1 - 10, 0, y1, ['#5a626a', '#3e444a']); c.fillRect(x1, y1 - 10, w, 10);
+    for (let x = x1 + 3 - (x1 % 8); x < x2; x += 8) for (const y of [y0 + 3, y0 + h * 0.45 - 2.5, y0 + h * 0.45 + 3.5, y1 - 5]) { ell(c, x, y, 0.9, 0.9, '#4a525a'); ell(c, x - 0.3, y - 0.3, 0.4, 0.4, 'rgba(255,255,255,0.6)'); }
+    stains(c, x1, y0, w, h, Math.ceil(w / 12), '#7a5a3a', [0.08, 0.18], [2, 6]);
   } else { // wood, cabin, fence: horizontal boards/logs
     const log = style === 'cabin';
     for (let y = y0, r = 0; y < y1; y += log ? 9 : 7.5, r++) {
@@ -608,6 +690,12 @@ function wallCap(c, style, x1, x2, y0, y1) {
   c.save(); c.beginPath(); c.rect(x1, y0, w, h); c.clip();
   c.fillStyle = lin(c, x1, y0, x2, y1, [shade(S[0], 12), S[0], shade(S[0], -8)]); c.fillRect(x1, y0, w, h);
   if (style === 'wood' || style === 'cabin' || style === 'fence') { for (let x = x1 + 0.5; x < x2; x += 7) woodPlank(c, x, y0, 6.4, h, pick(['#8a6a44', '#7e6040', '#946f48']), true); }
+  else if (style === 'hardwood') { for (let y = y0 + 0.5; y < y1; y += 9) woodPlank(c, x1, y, w, 8.4, pick(['#6e5034', '#62462e', '#76563a'])); }
+  else if (style === 'alloy') {
+    c.fillStyle = lin(c, x1, y0, x2, y1, ['#b8c2cc', '#9aa4ae', '#7e8892']); c.fillRect(x1, y0, w, h);
+    for (let y = y0 + 2; y < y1; y += 4) for (let x = x1 + ((y - y0) % 8 ? 2 : 0); x < x2; x += 4) { c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(x, y, 1.6, 0.6); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x, y + 0.6, 1.6, 0.4); }
+    c.restore(); c.fillStyle = 'rgba(255,245,225,0.2)'; c.fillRect(x1, y0, w, 1); c.fillRect(x1, y0, 1, h); return;
+  }
   else if (style === 'brick') { for (let y = y0, r = 0; y < y1; y += 6, r++) for (let x = x1 - (r % 2) * 6; x < x2; x += 12) { c.fillStyle = pick(['#8a5a48', '#7a4a3a', '#946452']); c.fillRect(x + 0.5, y + 0.5, 11, 5); } }
   else speckle(c, x1, y0, w, h, w * h / 5, [shade(S[0], -16), shade(S[0], 14), shade(S[0], -26)], [0.4, 1.1]);
   stains(c, x1, y0, w, h, Math.ceil(w * h / 300), '#3e4a2a', [0.2, 0.4], [2, 6]); // moss on top
@@ -681,28 +769,51 @@ function drawFence(c, mask) {
   if (mask & 4) railV(32, 64, 32);
 }
 // Doors sit in a wall line. dir 'h' = in a left-right wall, 'v' = in an up-down wall.
-export function doorTex(scene, dir, open) {
-  const key = `door_${dir}_${open ? 1 : 0}`;
+// style: 'wood' | 'reinforced' (hardwood + steel bands) | 'alloy' (metal gate)
+const DOOR_WALL = { wood: 'wood', reinforced: 'hardwood', alloy: 'alloy' };
+function doorPanel(c, x, y, w, h, style, vertical) {
+  if (style === 'alloy') {
+    c.fillStyle = lin(c, x, y, x + w, y + h, ['#aab4be', '#8a949e', '#6a747e']); c.fillRect(x, y, w, h);
+    c.fillStyle = 'rgba(0,0,0,0.25)'; if (vertical) for (let xx = x + 6; xx < x + w; xx += 6) c.fillRect(xx, y, 0.8, h); else for (let yy = y + 6; yy < y + h; yy += 6) c.fillRect(x, yy, w, 0.8);
+    c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(x, y, w, 0.8);
+    return;
+  }
+  const cols = style === 'reinforced' ? ['#5a3c24', '#62442a', '#4e3420'] : ['#6a4a2c', '#74522f', '#5e4228'];
+  if (vertical) for (let xx = x; xx < x + w; xx += 6.8) woodPlank(c, xx, y, Math.min(6.4, x + w - xx), h, pick(cols), true);
+  else for (let yy = y; yy < y + h; yy += 6.8) woodPlank(c, x, yy, w, Math.min(6.4, y + h - yy), pick(cols));
+}
+function doorBand(c, x, y, w, style) {
+  if (style === 'wood') { c.fillStyle = '#4a3420'; c.fillRect(x, y, w, 3); c.fillStyle = '#3a3e42'; c.fillRect(x + 1, y + 0.5, 6, 2); return; }
+  if (style === 'reinforced') { c.fillStyle = lin(c, 0, y, 0, y + 3.4, ['#a0a6ac', '#5a6066', '#3a3e42']); c.fillRect(x, y, w, 3.4); for (let xx = x + 3; xx < x + w; xx += 7) ell(c, xx, y + 1.7, 0.8, 0.8, '#22262a'); return; }
+  // alloy: yellow and black hazard strip
+  c.save(); c.beginPath(); c.rect(x, y, w, 4); c.clip(); c.fillStyle = '#c8a030'; c.fillRect(x, y, w, 4); c.fillStyle = '#22262a';
+  for (let xx = x - 4; xx < x + w; xx += 6) { c.beginPath(); c.moveTo(xx, y + 4); c.lineTo(xx + 3, y + 4); c.lineTo(xx + 7, y); c.lineTo(xx + 4, y); c.fill(); }
+  c.restore();
+}
+export function doorTex(scene, dir, open, style = 'wood') {
+  const key = `door_${style}_${dir}_${open ? 1 : 0}`;
   if (scene.textures.exists(key)) return key;
-  const HT = 60, A = 21, B = 43;
+  const HT = 60, A = 21, B = 43, ws = DOOR_WALL[style] || 'wood';
+  seed = 700 + style.length * 13 + (open ? 1 : 0);
   makeTex(scene, key, 64, 124, c => {
-    const post = (x1, x2, g1, g2) => { wallCap(c, 'wood', x1, x2, g1, g2); wallFace(c, 'wood', x1, x2, g2, g2 + HT); };
+    const post = (x1, x2, g1, g2) => { wallCap(c, ws, x1, x2, g1, g2); wallFace(c, ws, x1, x2, g2, g2 + HT); };
     const leaf = (x1, x2, y1, y2) => {
-      for (let x = x1; x < x2; x += 6.8) woodPlank(c, x, y1, Math.min(6.4, x2 - x), y2 - y1, pick(['#6a4a2c', '#74522f', '#5e4228']), true);
-      c.fillStyle = '#4a3420'; c.fillRect(x1, y1 + 8, x2 - x1, 3); c.fillRect(x1, y2 - 12, x2 - x1, 3);
-      c.fillStyle = '#3a3e42'; c.fillRect(x1 + 1, y1 + 8.5, 6, 2); c.fillRect(x1 + 1, y2 - 11.5, 6, 2); // hinges
+      doorPanel(c, x1, y1, x2 - x1, y2 - y1, style, true);
+      doorBand(c, x1, y1 + 8, x2 - x1, style); doorBand(c, x1, y2 - 12, x2 - x1, style);
+      if (style === 'alloy') for (const y of [y1 + 20, y1 + 32]) { c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(x1 + 4, y, Math.max(0, x2 - x1 - 8), 1.4); }
       c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x1, y2 - 6, x2 - x1, 6);
     };
+    const handle = (x, y) => { if (style === 'alloy') { c.fillStyle = lin(c, x - 1, 0, x + 2, 0, ['#d8dce0', '#6a7076']); c.fillRect(x - 1, y - 5, 2.4, 10); } else ell(c, x, y, 1.8, 1.8, style === 'reinforced' ? '#9aa0a6' : '#b8a060'); };
     if (dir === 'h') {
       post(0, 8, A, B); post(56, 64, A, B);
-      woodPlank(c, 0, A, 64, 6, '#6a5034'); // lintel beam
-      if (!open) { leaf(8, 56, B, B + HT); ell(c, 49, B + 31, 1.8, 1.8, '#b8a060'); woodPlank(c, 8, A + 6, 48, B - A - 6, '#7e5a36'); }
+      if (style === 'alloy') { c.fillStyle = lin(c, 0, A, 0, A + 6, ['#9aa4ae', '#5e6670']); c.fillRect(0, A, 64, 6); } else woodPlank(c, 0, A, 64, 6, style === 'reinforced' ? '#54382a' : '#6a5034'); // lintel beam
+      if (!open) { leaf(8, 56, B, B + HT); handle(49, B + 31); doorPanel(c, 8, A + 6, 48, B - A - 6, style, false); }
       else { c.fillStyle = '#1a140e'; c.fillRect(8, A + 6, 48, B + HT - A - 6); leaf(8, 14, A + 4, B + HT - 4); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(14, A + 6, 3, B + HT - A - 10); }
     } else {
       post(A, B, 0, 8); post(A, B, 56, 64);
-      if (!open) { for (let y = 8; y < 56; y += 6.8) woodPlank(c, A, y, B - A, Math.min(6.4, 56 - y), pick(['#7e5a36', '#74522f']));
+      if (!open) { doorPanel(c, A, 8, B - A, 48, style, false); if (style !== 'wood') { doorBand(c, A, 18, B - A, style); doorBand(c, A, 42, B - A, style); }
         c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(A, 56, B - A, 2); }
-      else { woodPlank(c, B, 8, 6, 40, '#7e5a36', true); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(B + 6, 8, 2, 40); }
+      else { doorPanel(c, B, 8, 6, 40, style, true); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(B + 6, 8, 2, 40); }
     }
   });
   return key;
@@ -827,6 +938,24 @@ function toolIcon(c, head, headCol) {
   if (head === 'axe') { c.beginPath(); c.moveTo(29, 9); c.lineTo(38, 4); c.quadraticCurveTo(46, 10, 43, 22); c.lineTo(34, 17); c.closePath(); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(38.5, 4.5); c.quadraticCurveTo(46, 10, 43, 21); c.stroke(); }
   else { c.beginPath(); c.moveTo(16, 9); c.quadraticCurveTo(32, 1, 46, 15); c.lineTo(43, 17); c.quadraticCurveTo(32, 8, 19, 13); c.closePath(); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(18, 9); c.quadraticCurveTo(32, 2, 45, 14); c.stroke(); }
 }
+function logs(c, cols, endCol, ringCol) {
+  for (const [y, l] of [[29, 30], [17, 27]]) { c.fillStyle = lin(c, 0, y, 0, y + 11, cols); rrect(c, 7, y, l, 11, 5); c.fill(); c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 0.5; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(9, y + 3 + k * 2.5); c.lineTo(5 + l, y + 3 + k * 2.5 + rr(-0.6, 0.6)); c.stroke(); }
+    ell(c, 7 + l, y + 5.5, 5.5, 5.5, endCol); c.strokeStyle = ringCol; c.lineWidth = 0.5; for (const r of [1.5, 3, 4.4]) { c.beginPath(); c.arc(7 + l, y + 5.5, r, 0, Math.PI * 2); c.stroke(); } }
+}
+function ingot(c, cols) {
+  for (const [dx, dy] of [[0, 8], [4, 0]]) { c.fillStyle = cols[1]; c.beginPath(); c.moveTo(6 + dx, 32 + dy - 8); c.lineTo(14 + dx, 20 + dy - 8); c.lineTo(42 + dx - 4, 20 + dy - 8); c.lineTo(36 + dx - 4, 32 + dy - 8); c.fill();
+    c.fillStyle = cols[0]; c.beginPath(); c.moveTo(14 + dx, 20 + dy - 8); c.lineTo(18 + dx, 14 + dy - 8); c.lineTo(44 + dx - 4, 14 + dy - 8); c.lineTo(42 + dx - 4, 20 + dy - 8); c.fill();
+    c.fillStyle = cols[2]; c.beginPath(); c.moveTo(38 + dx, 20 + dy - 8); c.lineTo(40 + dx, 14 + dy - 8); c.lineTo(38 + dx, 20 + dy - 8); c.lineTo(32 + dx, 32 + dy - 8); c.fill(); }
+}
+function jacket(c, col, line) {
+  c.fillStyle = lin(c, 8, 10, 40, 42, [shade(col, 20), col, shade(col, -30)]); c.beginPath(); c.moveTo(14, 10); c.lineTo(34, 10); c.lineTo(44, 20); c.lineTo(38, 24); c.lineTo(36, 42); c.lineTo(12, 42); c.lineTo(10, 24); c.lineTo(4, 20); c.closePath(); c.fill();
+  c.fillStyle = line; poly(c, [[18, 10], [24, 18], [30, 10]], line); c.fillRect(12, 38, 24, 4);
+}
+function pack(c, col, dark, acc) {
+  c.fillStyle = lin(c, 10, 8, 38, 42, [shade(col, 18), col, shade(col, -28)]); rrect(c, 10, 10, 28, 32, 7); c.fill();
+  c.fillStyle = dark; rrect(c, 13, 24, 22, 14, 3); c.fill(); c.fillStyle = shade(col, 10); rrect(c, 12, 8, 24, 10, 5); c.fill();
+  c.fillStyle = acc; c.fillRect(22, 14, 4, 4); c.fillRect(17, 30, 14, 1.4);
+}
 const ICON = {
   wood(c) { for (const [y, l] of [[29, 30], [17, 27]]) { c.fillStyle = lin(c, 0, y, 0, y + 11, ['#8a6a46', '#6a4a2c', '#4a321c']); rrect(c, 7, y, l, 11, 5); c.fill(); c.strokeStyle = 'rgba(30,20,10,0.5)'; c.lineWidth = 0.5; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(9, y + 3 + k * 2.5); c.lineTo(5 + l, y + 3 + k * 2.5 + rr(-0.6, 0.6)); c.stroke(); } ell(c, 7 + l, y + 5.5, 5.5, 5.5, '#c8a070'); c.strokeStyle = '#9a7448'; c.lineWidth = 0.5; for (const r of [1.5, 3, 4.4]) { c.beginPath(); c.arc(7 + l, y + 5.5, r, 0, Math.PI * 2); c.stroke(); } } },
   stone(c) { for (const [x, y, rx, ry, col] of [[18, 30, 11, 9, '#7a7872'], [31, 26, 10, 9, '#8e8c86']]) { c.fillStyle = lin(c, x - rx, y - ry, x + rx, y + ry, [shade(col, 34), col, shade(col, -40)]); c.beginPath(); c.moveTo(x - rx, y + 2); c.lineTo(x - rx * 0.6, y - ry); c.lineTo(x + rx * 0.5, y - ry * 0.9); c.lineTo(x + rx, y); c.lineTo(x + rx * 0.6, y + ry); c.lineTo(x - rx * 0.5, y + ry * 0.9); c.closePath(); c.fill(); } speckle(c, 10, 18, 30, 20, 30, ['#5a5852', '#b0aca4'], [0.4, 1]); },
@@ -866,6 +995,37 @@ const ICON = {
   scrap_vest(c) { c.fillStyle = '#7a7a74'; rrect(c, 10, 10, 28, 32, 5); c.fill(); c.fillStyle = '#5a5a54'; c.fillRect(10, 22, 28, 3); c.fillRect(22, 10, 4, 32); c.fillStyle = '#6a4a2a'; c.fillRect(12, 6, 6, 8); c.fillRect(30, 6, 6, 8); speckle(c, 12, 12, 24, 28, 20, ['#a0622e', '#9a9890']); },
   tech_visor(c) { c.fillStyle = '#2a2e30'; rrect(c, 6, 16, 36, 16, 7); c.fill(); c.fillStyle = '#44e0e0'; rrect(c, 10, 19, 28, 9, 4); c.fill(); c.fillStyle = '#e0ffff'; c.fillRect(14, 21, 8, 2); },
   stone_axe: c => toolIcon(c, 'axe', '#8c8a84'),
+  steel_axe: c => toolIcon(c, 'axe', '#7a8a9a'),
+  steel_pick: c => toolIcon(c, 'pick', '#7a8a9a'),
+  alloy_axe: c => { toolIcon(c, 'axe', '#c8d8e8'); c.fillStyle = '#c8a030'; c.fillRect(30, 10, 3, 3); },
+  alloy_pick: c => { toolIcon(c, 'pick', '#c8d8e8'); c.fillStyle = '#c8a030'; c.fillRect(28, 7, 3, 3); },
+  hardwood(c) { logs(c, ['#6a4a2e', '#4e3420', '#30200f'], '#a0784a', '#6a4a2a'); },
+  ironwood(c) { logs(c, ['#4a3230', '#2e1e1c', '#160e0c'], '#7a4a3a', '#3a2220'); },
+  bark(c) { for (const [x, y, a] of [[16, 22, -0.3], [28, 28, 0.25]]) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = lin(c, -12, -6, 12, 6, ['#6a5440', '#4a3828', '#2e2218']); c.beginPath(); c.moveTo(-13, -7); c.quadraticCurveTo(0, -10, 13, -6); c.lineTo(12, 7); c.quadraticCurveTo(0, 9, -12, 6); c.closePath(); c.fill(); c.strokeStyle = 'rgba(20,14,8,0.6)'; c.lineWidth = 0.8; for (let k = -9; k < 10; k += 4) { c.beginPath(); c.moveTo(k, -7); c.lineTo(k + rr(-1, 1), 7); c.stroke(); } c.restore(); } },
+  coal(c) { for (const [x, y, r] of [[17, 30, 10], [31, 27, 9], [24, 18, 8]]) { c.fillStyle = lin(c, x - r, y - r, x + r, y + r, ['#5a5a60', '#2a2a2e', '#101012']); c.beginPath(); c.moveTo(x - r, y); c.lineTo(x - r * 0.4, y - r); c.lineTo(x + r * 0.7, y - r * 0.7); c.lineTo(x + r, y + r * 0.3); c.lineTo(x + r * 0.2, y + r); c.lineTo(x - r * 0.7, y + r * 0.7); c.closePath(); c.fill(); ell(c, x - r * 0.3, y - r * 0.4, 1, 0.8, 'rgba(230,230,240,0.7)'); } },
+  resin(c) { c.fillStyle = lin(c, 14, 8, 34, 40, ['#f0c060', '#c8902a', '#7a4a10']); c.beginPath(); c.moveTo(24, 6); c.quadraticCurveTo(38, 26, 34, 34); c.quadraticCurveTo(28, 44, 18, 40); c.quadraticCurveTo(10, 34, 14, 24); c.quadraticCurveTo(18, 14, 24, 6); c.fill(); ell(c, 20, 24, 3, 5, 'rgba(255,250,220,0.6)'); },
+  titanium_ore(c) { ell(c, 24, 28, 16, 12, '#6a707a'); for (const [x, y] of [[17, 24], [28, 31], [31, 22], [20, 33], [24, 20]]) { ell(c, x, y, 3.4, 2.4, '#c8d4e0'); ell(c, x - 1, y - 0.8, 1.2, 0.8, '#ffffff'); } },
+  synth_fiber(c) { for (let k = 0; k < 6; k++) { c.strokeStyle = pick(['#4a6a7a', '#5a7a8a', '#c8a030', '#3a5a6a']); c.lineWidth = 2; c.beginPath(); c.moveTo(8, 14 + k * 4); c.bezierCurveTo(18, 6 + k * 5, 30, 30 - k * 2, 40, 16 + k * 4); c.stroke(); } },
+  beam(c) { for (const y of [12, 24]) { c.fillStyle = lin(c, 0, y, 0, y + 11, ['#7a5a38', '#5a4028', '#3e2c1a']); c.fillRect(4, y, 40, 11); c.fillStyle = '#a07a4a'; c.fillRect(40, y, 4, 11); c.strokeStyle = 'rgba(20,12,6,0.45)'; c.lineWidth = 0.5; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(5, y + 2.5 + k * 3); c.lineTo(39, y + 2.5 + k * 3 + rr(-0.6, 0.6)); c.stroke(); } } },
+  steel(c) { ingot(c, ['#a8b4c0', '#7a8a9a', '#4a5866']); },
+  alloy(c) { c.fillStyle = lin(c, 6, 10, 42, 38, ['#e0e8f0', '#a8b8c8', '#6a7a8a']); rrect(c, 6, 12, 36, 24, 3); c.fill(); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(6, 23.5, 36, 1); for (const [x, y] of [[10, 16], [38, 16], [10, 32], [38, 32]]) ell(c, x, y, 1.2, 1.2, '#4a5866'); c.fillStyle = '#c8a030'; c.fillRect(20, 15, 8, 2); },
+  tanned_leather(c) { c.fillStyle = lin(c, 8, 8, 40, 40, ['#a06a3a', '#7a4a28', '#5a3418']); c.beginPath(); c.moveTo(10, 12); c.quadraticCurveTo(24, 6, 38, 12); c.lineTo(42, 34); c.quadraticCurveTo(24, 42, 8, 34); c.closePath(); c.fill(); c.strokeStyle = '#e0c89a'; c.lineWidth = 0.8; c.setLineDash([2, 1.6]); c.strokeRect(14, 15, 22, 18); c.setLineDash([]); ell(c, 18, 18, 4, 2, 'rgba(255,230,190,0.25)'); },
+  laminate(c) { for (let k = 0; k < 5; k++) { c.fillStyle = k % 2 ? '#4a3226' : '#6a4a34'; c.fillRect(6, 14 + k * 4, 36, 4); } c.fillStyle = 'rgba(200,144,42,0.5)'; for (let k = 1; k < 5; k++) c.fillRect(6, 14 + k * 4 - 0.4, 36, 0.8); c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(6, 14, 36, 1); },
+  weave(c) { c.fillStyle = '#2e3c30'; c.beginPath(); c.moveTo(8, 12); c.lineTo(40, 10); c.lineTo(42, 36); c.lineTo(10, 38); c.closePath(); c.fill(); c.save(); c.clip(); for (let x = 4; x < 46; x += 3) { c.fillStyle = 'rgba(120,150,120,0.35)'; c.fillRect(x, 0, 1.2, 48); } for (let y = 4; y < 46; y += 3) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(0, y, 48, 1.2); } c.restore(); },
+  bolt(c) { for (const o of [-5, 0, 5]) { c.save(); c.translate(24 + o, 24); c.rotate(-0.8); c.fillStyle = '#5a6066'; c.fillRect(-14, -1.2, 26, 2.4); c.fillStyle = '#c0c8d0'; c.beginPath(); c.moveTo(18, 0); c.lineTo(11, -3.4); c.lineTo(11, 3.4); c.fill(); c.fillStyle = '#3a3e42'; c.fillRect(-16, -3, 5, 2); c.fillRect(-16, 1, 5, 2); c.restore(); } },
+  crossbow(c) { c.save(); c.translate(24, 24); c.rotate(-0.6); c.fillStyle = lin(c, 0, -3, 0, 3, ['#7a5a38', '#4a3420']); rrect(c, -20, -3, 36, 6, 2); c.fill(); c.strokeStyle = '#7a8a9a'; c.lineWidth = 3; c.beginPath(); c.arc(30, 0, 18, Math.PI * 0.72, Math.PI * 1.28); c.stroke(); c.strokeStyle = '#e8e0d0'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(15.5, -10.5); c.lineTo(6, 0); c.lineTo(15.5, 10.5); c.stroke(); c.fillStyle = '#3a3e42'; c.fillRect(-8, 3, 4, 6); c.restore(); },
+  steel_cleaver(c) { c.save(); c.translate(24, 24); c.rotate(-0.8); c.fillStyle = '#3a2a1a'; rrect(c, -20, -2.6, 14, 5.2, 2); c.fill(); c.fillStyle = lin(c, 0, -10, 0, 4, ['#c0c8d0', '#7a8a9a', '#4a5866']); c.beginPath(); c.moveTo(-7, -4); c.lineTo(18, -10); c.lineTo(20, 2); c.lineTo(-7, 3); c.closePath(); c.fill(); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(-6, 1.8, 26, 0.8); ell(c, 14, -5, 1.4, 1.4, '#22262a'); c.restore(); },
+  alloy_sabre(c) { c.save(); c.translate(24, 24); c.rotate(-0.8); c.fillStyle = '#22262a'; rrect(c, -21, -2.2, 10, 4.4, 2); c.fill(); c.fillStyle = '#c8a030'; c.fillRect(-12, -5, 2.4, 10); c.fillStyle = lin(c, 0, -3, 0, 3, ['#f0f4f8', '#a8b8c8', '#6a7a8a']); c.beginPath(); c.moveTo(-10, -2.4); c.quadraticCurveTo(10, -4, 23, -6); c.quadraticCurveTo(14, 0, -10, 2.4); c.closePath(); c.fill(); c.restore(); },
+  leather_cap(c) { c.fillStyle = lin(c, 8, 10, 40, 34, ['#a06a3a', '#7a4a28', '#4a2a14']); c.beginPath(); c.ellipse(24, 30, 16, 16, 0, Math.PI, 0); c.fill(); c.fillRect(6, 29, 36, 4); c.strokeStyle = '#e0c89a'; c.lineWidth = 0.7; c.setLineDash([1.6, 1.4]); c.beginPath(); c.moveTo(24, 14); c.lineTo(24, 29); c.stroke(); c.setLineDash([]); },
+  leather_jacket(c) { jacket(c, '#7a4a28', '#4a2a14'); c.fillStyle = '#c8b48a'; c.fillRect(23, 12, 1.4, 28); },
+  tanned_boots(c) { c.fillStyle = '#5a3a20'; for (const x of [8, 26]) { c.fillRect(x + 2, 8, 10, 24); rrect(c, x, 28, 16, 10, 3); c.fill(); c.fillStyle = '#c8b48a'; for (let y = 12; y < 28; y += 4) c.fillRect(x + 4, y, 6, 0.8); c.fillStyle = '#5a3a20'; } c.fillStyle = '#2a1a0e'; c.fillRect(8, 36, 16, 3); c.fillRect(26, 36, 16, 3); },
+  plated_vest(c) { c.fillStyle = '#5a3a20'; rrect(c, 10, 10, 28, 32, 5); c.fill(); for (let k = 0; k < 3; k++) { c.fillStyle = lin(c, 0, 14 + k * 9, 0, 22 + k * 9, ['#b0bac4', '#6a7a8a']); rrect(c, 12, 13 + k * 9, 24, 8, 2); c.fill(); for (const x of [14, 34]) ell(c, x, 17 + k * 9, 0.9, 0.9, '#22262a'); } c.fillStyle = '#4a2a14'; c.fillRect(12, 6, 6, 8); c.fillRect(30, 6, 6, 8); },
+  tactical_helmet(c) { c.fillStyle = lin(c, 8, 10, 40, 34, ['#6a7a6a', '#4a5a4a', '#2e3a2e']); c.beginPath(); c.ellipse(24, 30, 18, 17, 0, Math.PI, 0); c.fill(); c.fillRect(5, 28, 38, 4); c.fillStyle = '#22262a'; c.fillRect(30, 20, 10, 5); c.fillStyle = '#44e0e0'; c.fillRect(38, 21, 2, 3); c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(12, 16, 12, 2); },
+  tactical_vest(c) { c.fillStyle = lin(c, 10, 10, 38, 42, ['#4a5a4a', '#3a4a3a', '#26302a']); rrect(c, 10, 10, 28, 32, 5); c.fill(); c.fillStyle = '#2e3a2e'; for (const [x, y] of [[12, 24], [25, 24], [12, 33], [25, 33]]) { rrect(c, x, y, 11, 7, 1.5); c.fill(); } c.fillStyle = '#22262a'; for (const [x, y] of [[12, 24], [25, 24], [12, 33], [25, 33]]) c.fillRect(x, y, 11, 1.4); c.fillStyle = '#3a4a3a'; c.fillRect(12, 6, 6, 8); c.fillRect(30, 6, 6, 8); },
+  tactical_boots(c) { c.fillStyle = '#2a3a2a'; for (const x of [8, 26]) { c.fillRect(x + 2, 8, 10, 24); rrect(c, x, 28, 16, 10, 3); c.fill(); } c.fillStyle = '#111'; c.fillRect(8, 35, 16, 4); c.fillRect(26, 35, 16, 4); c.fillStyle = '#5a6066'; c.fillRect(10, 18, 10, 2); c.fillRect(28, 18, 10, 2); },
+  leather_pack(c) { pack(c, '#7a4a28', '#4a2a14', '#c8b48a'); },
+  tactical_pack(c) { pack(c, '#3a4a3a', '#22302a', '#c8a030'); },
+
   stone_pick: c => toolIcon(c, 'pick', '#8c8a84'),
   metal_axe: c => toolIcon(c, 'axe', '#c0c8d0'),
   metal_pick: c => toolIcon(c, 'pick', '#c0c8d0'),
@@ -899,6 +1059,7 @@ export const CHARS = {
   player: { skin: '#c4977a', top: '#5a5640', pants: '#39424f', boots: '#3a2c20', pack: '#5e5438', hair: '#4a3222', cap: '#4a4a40', beard: '#4a3424' },
   zombie: { zombie: 1, skin: '#8a9478', top: '#4a5664', pants: '#3a3430', boots: '#2a2420', hair: '#2a2620', eyes: '#4a3a18' },
   zombie2: { zombie: 1, skin: '#94a07e', top: '#7a3a30', pants: '#2e3a4a', boots: '#1e1a18', hair: '#5a4a32', eyes: '#3a1a10' },
+  zombie4: { zombie: 1, skin: '#7e8a70', top: '#3a4048', vest: '#5e666e', pants: '#2a2e30', boots: '#1a1a1a', cap: '#4e565e', eyes: '#5a2a10', bulk: 1.1 },
   zombie3: { zombie: 1, skin: '#76866a', top: '#5a5040', vest: '#3a3c36', pants: '#2e2e2e', boots: '#1e1a18', cap: '#33332f', eyes: '#5a2a10', bulk: 1.16 },
 };
 export function generateTextures(scene) {
@@ -942,6 +1103,20 @@ export function generateTextures(scene) {
   makeTex(scene, 'b_scaffold', 64, 64, (c, w, h) => drawBuildingTex(c, 'b_scaffold', w, h), { finish: false });
   makeTex(scene, 'sign', 60, 70, drawSign);
   makeTex(scene, 'ore', 76, 52, (c, w, h) => { drawRock(c, w, h, 1); for (let k = 0; k < 10; k++) { const x = rr(16, w - 16), y = rr(16, h - 18); c.strokeStyle = pick(['#b0683a', '#c8783a', '#8a4a2a']); c.lineWidth = rr(1, 2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + rr(-5, 5), y + rr(-3, 3)); c.stroke(); ell(c, x, y, rr(1.2, 2.4), rr(1, 1.8), pick(['#c8783a', '#d8904a'])); } stains(c, 12, 14, w - 24, h - 28, 6, '#a0501e', [0.25, 0.45], [2, 5]); }, { grain: 0.14 });
+  makeTex(scene, 'tree_bigoak', 132, 150, drawBigOak);
+  makeTex(scene, 'tree_ironwood', 96, 150, drawIronwood, { grain: 0.1 });
+  makeTex(scene, 'coal', 76, 52, (c, w, h) => { drawRock(c, w, h, 0); c.fillStyle = 'rgba(30,30,32,0.25)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(20,20,22,0.25)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
+    for (let k = 0; k < 5; k++) { const x = rr(14, w - 24), y = rr(18, h - 20); c.fillStyle = '#141416'; poly(c, [[x, y], [x + rr(8, 16), y - rr(1, 3)], [x + rr(10, 18), y + rr(2, 4)], [x + 2, y + rr(3, 5)]], '#141416'); for (let g = 0; g < 3; g++) ell(c, x + rr(2, 12), y + rr(0, 3), 0.5, 0.5, 'rgba(220,220,230,0.8)'); } }, { grain: 0.14 });
+  makeTex(scene, 'rock_ti', 76, 52, (c, w, h) => { drawRock(c, w, h, 1); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(80,110,150,0.32)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
+    for (let k = 0; k < 16; k++) { const x = rr(14, w - 16), y = rr(14, h - 18); c.strokeStyle = pick(['#c8d4e0', '#9aa8b8', '#e0e8f0']); c.lineWidth = rr(0.8, 1.6); c.beginPath(); c.moveTo(x, y); c.lineTo(x + rr(-6, 6), y + rr(-3, 3)); c.stroke(); ell(c, x, y, rr(1, 2), rr(0.8, 1.5), pick(['#dde6ee', '#b0bccc'])); } }, { grain: 0.14 });
+  makeTex(scene, 'rail', 64, 48, c => { // one tile of track: gravel bed, sleepers, two rusty rails (tiles seamlessly left-right)
+    c.fillStyle = 'rgba(70,64,56,0.75)'; c.fillRect(0, 6, 64, 36); speckle(c, 0, 6, 64, 36, 260, ['#5a5650', '#7a766c', '#4a463e', '#8a857a', '#3e3a34'], [0.6, 1.6]);
+    c.fillStyle = 'rgba(40,36,30,0)'; for (let x = 4; x < 64; x += 16) { woodPlank(c, x, 4, 9, 40, pick(['#4a3a2a', '#54402e', '#3e3024']), true); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x + 9, 5, 1.5, 39); }
+    for (const y of [13, 31]) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, y + 3, 64, 1.5); c.fillStyle = lin(c, 0, y, 0, y + 3.5, ['#a89a8a', '#6a4a34', '#3e2a1e']); c.fillRect(0, y, 64, 3.5); c.fillStyle = 'rgba(220,210,200,0.35)'; c.fillRect(0, y, 64, 0.7); }
+    stains(c, 0, 6, 64, 36, 4, '#3e5228', [0.25, 0.5], [2, 5]); });
+  makeTex(scene, 'container', 200, 110, (c, w, h) => drawContainer(c, w, h, '#7a3a2a'));
+  makeTex(scene, 'container2', 200, 110, (c, w, h) => drawContainer(c, w, h, '#2e5a5e'));
+  makeTex(scene, 'container3', 200, 110, (c, w, h) => drawContainer(c, w, h, '#4a5a7a'));
   for (let f = 0; f < 3; f++) { seed = 909; makeTex(scene, 'boar' + f, 64, 48, c => drawBoar(c, f), { seed: 9 }); }
   makeTex(scene, 'proj_arrow', 40, 8, c => { c.fillStyle = lin(c, 0, 3, 0, 5, ['#a08058', '#6a4a2c']); c.fillRect(4, 3, 30, 2); c.fillStyle = lin(c, 32, 0, 40, 8, ['#d8dce0', '#7a8086']); c.beginPath(); c.moveTo(40, 4); c.lineTo(32, 0.5); c.lineTo(32, 7.5); c.fill(); c.fillStyle = '#d8d0c0'; c.fillRect(0, 1, 6, 2); c.fillRect(0, 5, 6, 2); }, { finish: false });
   const B = (key, w, h, fn) => makeTex(scene, key, w, h, fn);
@@ -964,6 +1139,72 @@ export function generateTextures(scene) {
     c.fillStyle = lin(c, 0, 18, 0, 36, ['#6a7076', '#3a3e42', '#22262a']); c.beginPath(); c.moveTo(4, 20); c.quadraticCurveTo(10, 19, 14, 22); c.lineTo(52, 22); c.lineTo(58, 19); c.lineTo(58, 26); c.lineTo(48, 30); c.lineTo(44, 36); c.lineTo(20, 36); c.lineTo(16, 30); c.quadraticCurveTo(8, 28, 4, 20); c.fill();
     c.fillStyle = lin(c, 0, 16, 0, 22, ['#a8b0b6', '#6a7076']); c.beginPath(); c.moveTo(6, 19); c.quadraticCurveTo(12, 16, 16, 17); c.lineTo(56, 17); c.lineTo(58, 19); c.lineTo(14, 22); c.closePath(); c.fill();
     c.save(); c.translate(44, 13); c.rotate(-0.4); c.fillStyle = '#6a4a2c'; c.fillRect(-1.2, -2, 2.4, 14); c.fillStyle = lin(c, 0, -4, 0, 1, ['#8a9096', '#3a3e42']); c.fillRect(-4, -4, 8, 4); c.restore(); });
+  B('b_workbench2', 128, 64, (c, w, h) => { drawBuildingTex(c, 'b_workbench', w, h);
+    // steel top plate, bench grinder, drill press and a stack of alloy plates
+    c.fillStyle = lin(c, 0, 14, 0, 20, ['#a8b0b8', '#6a7278']); c.fillRect(6, 14, 46, 5); c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(6, 14, 46, 0.8);
+    c.fillStyle = lin(c, 0, 2, 0, 20, ['#4a6a7a', '#2a3a44']); rrect(c, 84, 6, 12, 14, 2); c.fill(); c.fillStyle = '#3a3e42'; c.fillRect(88, 0, 4, 8); c.fillRect(78, 2, 22, 3);
+    ell(c, 72, 16, 6, 6, '#5a6066'); ell(c, 72, 16, 4, 4, '#8a9096'); ell(c, 72, 16, 1.2, 1.2, '#2a2e32');
+    for (let k = 0; k < 3; k++) { c.fillStyle = lin(c, 0, 20 - k * 2, 0, 23 - k * 2, ['#d0d8e0', '#8a949e']); c.fillRect(104 - k, 20 - k * 2.2, 16, 2.2); } });
+  B('b_blast_furnace', 64, 110, (c, w, h) => { shadow(c, w / 2 + 4, h - 6, w / 2 - 2, 8, 0.55);
+    // brick tower with steel bands, tapering up, tall chimney, big glowing mouth
+    for (let y = 30, r = 0; y < h - 8; y += 7, r++) { const ins = Math.max(0, (60 - y) * 0.12); for (let x = 4 + ins - (r % 2) * 6; x < w - 4 - ins; x += 12) { const col = pick(['#7a4a3a', '#86503c', '#6e3e30', '#5e362a']); const x1 = Math.max(4 + ins, x), x2 = Math.min(w - 4 - ins, x + 11.4); if (x2 <= x1) continue;
+      c.fillStyle = lin(c, x1, y, x2, y + 6.6, [shade(col, 12), col, shade(col, -16)]); rrect(c, x1, y, x2 - x1, 6.6, 1.5); c.fill(); } }
+    for (const y of [40, 66, h - 20]) { c.fillStyle = lin(c, 0, y, 0, y + 3.5, ['#9aa0a6', '#4a4e52']); c.fillRect(3, y, w - 6, 3.5); for (let x = 7; x < w - 4; x += 9) ell(c, x, y + 1.7, 0.8, 0.8, '#22262a'); }
+    c.fillStyle = lin(c, w / 2 - 7, 0, w / 2 + 7, 0, ['#5a5a5a', '#2a2a2a', '#1a1a1a']); c.fillRect(w / 2 - 7, 0, 14, 32); c.fillStyle = '#111'; ell(c, w / 2, 1.5, 7, 2, '#111');
+    c.fillStyle = '#140c08'; rrect(c, w / 2 - 13, h - 42, 26, 24, 9); c.fill();
+    const g = c.createRadialGradient(w / 2, h - 28, 1, w / 2, h - 28, 14); g.addColorStop(0, '#fff2b0'); g.addColorStop(0.35, '#ffa040'); g.addColorStop(1, 'rgba(140,30,10,0.2)'); c.fillStyle = g; rrect(c, w / 2 - 11, h - 38, 22, 18, 7); c.fill();
+    c.fillStyle = lin(c, 0, 70, 0, 78, ['#6a7076', '#3a3e42']); c.fillRect(w - 6, 70, 6, 8); // bellows pipe
+    stains(c, 6, 30, w - 12, h - 40, 8, '#1a1410', [0.2, 0.4], [3, 8]); });
+  B('b_kiln', 72, 80, (c, w, h) => { shadow(c, w / 2 + 4, h - 7, w / 2 - 4, 8, 0.5);
+    // beehive brick dome, small arched door, log pile beside it
+    c.save(); c.beginPath(); c.ellipse(w / 2 - 4, h - 12, 26, 44, 0, Math.PI, 0); c.closePath(); c.clip();
+    for (let y = h - 60, r = 0; y < h - 10; y += 6, r++) for (let x = 0 - (r % 2) * 5; x < w; x += 10) { const col = pick(['#8a5a44', '#7a4a3a', '#946452', '#6a4232']); c.fillStyle = lin(c, x, y, x + 9.5, y + 5.6, [shade(col, 14), col, shade(col, -16)]); c.fillRect(x + 0.4, y + 0.4, 9.2, 5.4); }
+    c.fillStyle = lin(c, 0, 0, w, 0, ['rgba(255,240,220,0.12)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.35)']); c.fillRect(0, 0, w, h); c.restore();
+    c.fillStyle = '#1a1210'; c.beginPath(); c.moveTo(w / 2 - 13, h - 12); c.lineTo(w / 2 - 13, h - 24); c.quadraticCurveTo(w / 2 - 4, h - 36, w / 2 + 5, h - 24); c.lineTo(w / 2 + 5, h - 12); c.fill();
+    const g = c.createRadialGradient(w / 2 - 4, h - 16, 1, w / 2 - 4, h - 16, 9); g.addColorStop(0, '#f8a040'); g.addColorStop(1, 'rgba(120,30,10,0)'); c.fillStyle = g; c.fillRect(w / 2 - 13, h - 30, 18, 18);
+    c.fillStyle = '#3a3e42'; c.fillRect(w / 2 - 8, h - 58, 8, 6); stains(c, w / 2 - 14, h - 56, 22, 20, 5, '#1a1410', [0.3, 0.5], [3, 7]);
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 3 - k; j++) { const x = w - 14 + j * 0 , y = h - 12 - k * 5.4; ell(c, x - j * 5.6 + k * 2.8, y, 2.8, 2.8, '#c8a070'); ell(c, x - j * 5.6 + k * 2.8, y, 1.2, 1.2, '#8a6a44'); } });
+  const loom = (c, w, h, adv) => { shadow(c, w / 2 + 3, h - 6, w / 2 - 4, 8, 0.5);
+    const fr = adv ? '#54382a' : '#7a5a38';
+    for (const x of [10, w - 16]) { c.fillStyle = lin(c, x, 0, x + 6, 0, [shade(fr, 14), fr, shade(fr, -20)]); c.fillRect(x, 6, 6, h - 12); }
+    for (const y of [10, h - 22]) { c.fillStyle = lin(c, 0, y, 0, y + 7, adv ? ['#a8b0b8', '#5a6066'] : ['#9a7448', '#5a4028']); rrect(c, 8, y, w - 16, 7, 3); c.fill(); }
+    // warp threads and the woven part
+    for (let x = 18; x < w - 18; x += 2.2) { c.strokeStyle = adv ? 'rgba(120,150,130,0.75)' : 'rgba(220,210,180,0.75)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x, 17); c.lineTo(x, h - 22); c.stroke(); }
+    const wc = adv ? ['#3a4a3a', '#46584a', '#2e3c30'] : ['#a89c80', '#9a8e74', '#b4a88c'];
+    for (let y = h - 40; y < h - 22; y += 1.6) { c.fillStyle = pick(wc); c.fillRect(18, y, w - 36, 1.4); }
+    c.fillStyle = lin(c, 0, h - 44, 0, h - 40, ['#6a4a2c', '#3e2c1a']); c.fillRect(14, h - 43, w - 28, 3); // beater bar
+    // shuttle and spool
+    c.fillStyle = adv ? '#8a949e' : '#8a6a44'; rrect(c, w / 2 - 8, h - 47, 16, 3.5, 1.5); c.fill();
+    ell(c, w - 10, h - 8, 4, 4, adv ? '#3a4a3a' : '#b4a88c'); };
+  B('b_loom', 128, 72, (c, w, h) => loom(c, w, h, false));
+  B('b_loom2', 128, 72, (c, w, h) => loom(c, w, h, true));
+  B('b_tanning_rack', 128, 72, (c, w, h) => { shadow(c, w / 2 + 3, h - 6, w / 2 - 4, 8, 0.5);
+    // frame with a stretched hide, lashings, a tub with bark and water
+    for (const x of [10, 74]) { c.fillStyle = lin(c, x, 0, x + 5, 0, ['#8a6a44', '#5a4028']); c.fillRect(x, 6, 5, h - 14); }
+    woodPlank(c, 8, 6, 72, 5, '#7a5a38'); woodPlank(c, 8, h - 24, 72, 5, '#7a5a38');
+    c.fillStyle = lin(c, 18, 12, 70, h - 26, ['#b07a4a', '#8a5a34', '#6a4226']); c.beginPath(); c.moveTo(20, 14); c.quadraticCurveTo(44, 10, 68, 14); c.quadraticCurveTo(72, 30, 68, h - 28); c.quadraticCurveTo(44, h - 24, 20, h - 28); c.quadraticCurveTo(16, 30, 20, 14); c.fill();
+    stains(c, 22, 16, 44, h - 46, 6, '#5a3418', [0.15, 0.3], [3, 7]);
+    c.strokeStyle = '#c8b48a'; c.lineWidth = 0.7; for (let k = 0; k < 6; k++) { const y = 16 + k * 6; c.beginPath(); c.moveTo(15, y); c.lineTo(21, y + 1); c.moveTo(74, y); c.lineTo(67, y + 1); c.stroke(); }
+    // tub
+    c.fillStyle = lin(c, 88, 0, 120, 0, ['#7a5a38', '#5a4028', '#3e2c1a']); c.beginPath(); c.moveTo(88, h - 34); c.lineTo(120, h - 34); c.lineTo(117, h - 8); c.lineTo(91, h - 8); c.fill();
+    c.fillStyle = '#3a3e42'; c.fillRect(88, h - 28, 32, 2); c.fillRect(90, h - 16, 28, 2);
+    ell(c, 104, h - 34, 16, 4, '#4a3420'); ell(c, 104, h - 34, 14, 3, '#4a3a22'); for (let k = 0; k < 5; k++) ell(c, rr(94, 114), h - 34 + rr(-1.5, 1.5), 2.4, 1, '#6a5038'); });
+  B('b_big_chest', 64, 58, (c, w, h) => { shadow(c, w / 2 + 3, h - 5, w / 2 - 4, 6, 0.5);
+    for (let y = 10; y < 24; y += 4.6) woodPlank(c, 5, y, w - 10, 4.4, pick(['#6a4a2e', '#5e4228']));
+    for (let y = 24; y < h - 7; y += 6) woodPlank(c, 5, y, w - 10, 5.6, pick(['#4e3420', '#54382a']));
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(5, 24, w - 10, 1.2);
+    c.fillStyle = lin(c, 0, 0, 0, h, ['#a0a6ac', '#4a4e52']); c.fillRect(5, 22.5, w - 10, 3); for (const x of [10, w - 15]) c.fillRect(x, 10, 5, h - 17);
+    for (const x of [12.5, w - 12.5]) for (const y of [14, 30, h - 12]) ell(c, x, y, 0.9, 0.9, '#22262a');
+    c.fillStyle = lin(c, 0, 22, 0, 32, ['#d8dce0', '#7a8086']); rrect(c, w / 2 - 4, 22, 8, 9, 1.5); c.fill(); ell(c, w / 2, 27, 1, 1.4, '#22262a'); });
+  B('b_vault', 64, 72, (c, w, h) => { shadow(c, w / 2 + 4, h - 5, w / 2 - 4, 7, 0.55);
+    c.fillStyle = lin(c, 6, 0, w - 6, 0, ['#9aa4ae', '#7a848e', '#4e565e']); rrect(c, 6, 10, w - 12, h - 16, 4); c.fill();
+    c.fillStyle = lin(c, 0, 6, 0, 14, ['#c0c8d0', '#8a949e']); rrect(c, 6, 6, w - 12, 8, 3); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(10, 18, w - 20, 1); c.fillRect(10, h - 12, w - 20, 1); c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 0.8; c.strokeRect(11, 19, w - 22, h - 32);
+    ell(c, w / 2, h / 2 + 4, 11, 11, '#5e666e'); ell(c, w / 2, h / 2 + 4, 9, 9, '#8a949e');
+    c.strokeStyle = '#3a3e42'; c.lineWidth = 2; for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2 + 0.3; c.beginPath(); c.moveTo(w / 2, h / 2 + 4); c.lineTo(w / 2 + Math.cos(a) * 12, h / 2 + 4 + Math.sin(a) * 12); c.stroke(); ell(c, w / 2 + Math.cos(a) * 12, h / 2 + 4 + Math.sin(a) * 12, 1.8, 1.8, '#3a3e42'); }
+    ell(c, w / 2, h / 2 + 4, 3, 3, '#c8a030');
+    for (const [x, y] of [[10, 22], [w - 10, 22], [10, h - 14], [w - 10, h - 14]]) ell(c, x, y, 1, 1, '#3a3e42');
+    streaks(c, 8, 14, w - 16, h - 22, 4, '#3a2a1a', 0.2); });
   B('b_rain_collector', 64, 84, (c, w, h) => { shadow(c, w / 2 + 3, h - 6, 20, 6, 0.5);
     c.fillStyle = lin(c, 14, 0, 50, 0, ['#2e3e4e', '#4a5e72', '#2a3846', '#1a2430']); rrect(c, 14, 34, 36, h - 40, 4); c.fill();
     for (const y of [46, h - 20]) { c.fillStyle = lin(c, 14, 0, 50, 0, ['#1e2a36', '#5a6e82', '#1e2a36']); c.fillRect(13, y, 38, 2.6); }

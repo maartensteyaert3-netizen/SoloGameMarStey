@@ -13,6 +13,8 @@ export const ENEMIES = {
             drops: [['cloth', 1, 1, 0.4], ['cogs', 1, 4, 0.7]] },
   brute:  { name: 'Brute', texture: 'zombie3', hp: 140, speed: 55, dmg: 16, rate: 1.8, aggro: 300, scale: 1.25,
             drops: [['cloth', 2, 4], ['cogs', 6, 12], ['parts', 1, 2, 0.4], ['canned_food', 1, 1, 0.5]] },
+  armored:{ name: 'Armored shambler', texture: 'zombie4', hp: 120, speed: 80, dmg: 13, rate: 1.3, aggro: 360, scale: 1.1,
+            drops: [['cogs', 4, 9], ['synth_fiber', 1, 2, 0.45], ['scrap', 1, 3, 0.5], ['metal', 1, 1, 0.25], ['cloth', 1, 2, 0.4]] },
   boar:   { name: 'Wild boar', texture: 'boar', hp: 50, speed: 140, dmg: 8, rate: 1.2, aggro: 0, passive: true, direct: true,
             drops: [['raw_meat', 2, 3], ['leather', 1, 2]] },
 };

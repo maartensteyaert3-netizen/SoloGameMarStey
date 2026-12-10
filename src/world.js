@@ -5,7 +5,7 @@ import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
 import { MAPS } from './data/maps.js';
 import { BUILDINGS } from './data/buildings.js';
-import { S, save, addItem, bestTool, wear, collectJobs, take, has, count, armorReduce, wearEquip } from './state.js';
+import { S, save, addItem, bestTool, wear, collectJobs, take, has, count, armorReduce, wearEquip, builtCount } from './state.js';
 import { UI } from './ui.js';
 
 const SPEED = 230;
@@ -26,6 +26,8 @@ function rectDist(px, py, x, y, w, h) { // distance from point to rect (x,y = to
   const dx = Math.max(x - px, 0, px - (x + w)), dy = Math.max(y - py, 0, py - (y + h));
   return Math.hypot(dx, dy);
 }
+
+const doorStyle = def => (typeof def.door === 'string' ? def.door : 'wood');
 
 export class BootScene extends Phaser.Scene {
   constructor() { super('boot'); }
@@ -146,6 +148,13 @@ export class WorldScene extends Phaser.Scene {
       }
     }
 
+    // railway tracks (Rail Yard): rows of track across the map; containers like to sit on them
+    this.railRows = []; this.railTiles = [];
+    for (let i = 0; i < (def.rails || 0); i++) {
+      const y = Math.floor(H * (0.16 + i * 0.68 / Math.max(1, def.rails - 1))); this.railRows.push(y);
+      for (let x = 0; x < W; x++) { if (this.occ[y * W + x] !== 3) { this.occ[y * W + x] = 2; this.railTiles.push([x, y]); } set(x, y, T.DIRT); }
+    }
+
     // houses
     for (const hs of def.houses) for (let n = 0; n < hs.count; n++) this.placeHouse(hs, g, set);
 
@@ -156,6 +165,8 @@ export class WorldScene extends Phaser.Scene {
     layer.putTilesAt(g, 0, 0);
     layer.setScale(1 / R).setDepth(-10);
     this.groundGrid = g;
+
+    for (const y of this.railRows) for (let x = 0; x < W; x++) this.add.image(x * TILE, y * TILE + 32, 'rail').setOrigin(0, 0.5).setScale(1 / R).setDepth(-6);
 
     // decals
     for (let i = 0; i < (W * H) / 30; i++) {
@@ -288,12 +299,13 @@ export class WorldScene extends Phaser.Scene {
 
   placeNode(type) {
     const def = NODES[type]; const rng = this.rng;
-    const tw = type === 'car' ? 3 : type === 'drone' ? 2 : 1;
+    const tw = type === 'car' || type === 'container' ? 3 : type === 'drone' ? 2 : 1;
     for (let tries = 0; tries < 40; tries++) {
       let x, y;
       if (type === 'car' && this.roadTiles.length && rng() < 0.75) { [x, y] = this.roadTiles[Math.floor(rng() * this.roadTiles.length)]; }
+      else if (type === 'container' && this.railTiles.length && rng() < 0.6) { [x, y] = this.railTiles[Math.floor(rng() * this.railTiles.length)]; }
       else { x = 1 + Math.floor(rng() * (this.W - 2)); y = 1 + Math.floor(rng() * (this.H - 2)); }
-      if (!this.rectFree(x, y, tw, 1, type === 'car' || type === 'barrel' || type === 'crate')) continue;
+      if (!this.rectFree(x, y, tw, 1, type === 'car' || type === 'barrel' || type === 'crate' || type === 'container')) continue;
       this.markRect(x, y, tw, 1, 1);
       const key = `${type}:${x},${y}`;
       const until = this.def.regrow && S.cut[this.mapId] && S.cut[this.mapId][key];
@@ -310,8 +322,8 @@ export class WorldScene extends Phaser.Scene {
     const x = (tx + tw / 2) * TILE + (tw === 1 ? (Math.random() - 0.5) * 18 : 0);
     const y = (ty + 1) * TILE - 12 + (Math.random() - 0.5) * 10;
     const key = def.textures[Math.floor(Math.random() * def.textures.length)];
-    const spr = this.add.image(x, y, key).setOrigin(0.5, type === 'car' ? 0.82 : 0.92).setScale(1 / R).setDepth(y);
-    if (type === 'car' && Math.random() < 0.5) spr.setFlipX(true);
+    const spr = this.add.image(x, y, key).setOrigin(0.5, type === 'car' ? 0.82 : type === 'container' ? 0.86 : 0.92).setScale(1 / R).setDepth(y);
+    if ((type === 'car' || type === 'container') && Math.random() < 0.5) spr.setFlipX(true);
     if (def.solid) this.occluders.push(spr);
     const n = { type, def, spr, x, y, tx, ty, tw, hp: def.hp };
     if (def.solid) { const [bw, bh] = def.body; n.z = this.addSolid(x, y - bh / 2 + 4, bw, bh); n.rect = [x - bw / 2, y - bh + 4, bw, bh]; }
@@ -378,7 +390,7 @@ export class WorldScene extends Phaser.Scene {
   }
   buildingSprites(type, rot, x0, y0, w, h, stage, mask) {
     const def = BUILDINGS[type]; const flip = rot >= 2;
-    if (def.door) return [this.add.image(x0 + 32, y0 + TILE, doorTex(this, rot % 2 ? 'v' : 'h', false)).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
+    if (def.door) return [this.add.image(x0 + 32, y0 + TILE, doorTex(this, rot % 2 ? 'v' : 'h', false, doorStyle(def))).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
     if (def.wall) {
       const key = wallTex(this, def.wall.replace('wall_', ''), mask == null ? (rot % 2 ? 5 : 10) : mask);
       return [this.add.image(x0 + 32, y0 + TILE, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(y0 + TILE)];
@@ -429,14 +441,14 @@ export class WorldScene extends Phaser.Scene {
         const gl = this.add.image(x0 + w / 2, bottom - 46, 'glow').setScale(2.4).setTint(def.light).setAlpha(0.4).setBlendMode(Phaser.BlendModes.ADD).setDepth(bottom + 2);
         this.tweens.add({ targets: gl, alpha: def.flame ? 0.22 : 0.32, duration: def.flame ? 240 : 1400, yoyo: true, repeat: -1 }); objs.push(gl);
       }
-      if (b.type === 'furnace') {
+      if (b.type === 'furnace' || b.type === 'blast_furnace') {
         const gl = this.add.image(x0 + w / 2, bottom - 14, 'glow').setScale(1.4).setTint(0xff7020).setAlpha(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(bottom + 2);
         this.tweens.add({ targets: gl, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 }); objs.push(gl);
       }
     }
     if (def.solid && !(def.wall && done)) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); zs.push(this.addSolid(cx, cy, sw, sh)); }
     if (done && def.solid) this.occluders.push(objs[0]);
-    const door = def.door && done ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', x: x0 + 32, y: y0 + 32 } : null;
+    const door = def.door && done ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', style: doorStyle(def), x: x0 + 32, y: y0 + 32 } : null;
     this.bObjs.set(b.id, { objs, zs, done, label, stage, door });
   }
   // if the player is inside walls on all four sides, returns that room's box (in world units)
@@ -477,7 +489,7 @@ export class WorldScene extends Phaser.Scene {
       const near = Math.hypot(pz.x - d.x, pz.y - d.y) < 80;
       if (near === d.open) continue;
       if (!near && Math.hypot(pz.x - d.x, pz.y - d.y) < 36) continue; // don't close on top of the player
-      d.open = near; d.img.setTexture(doorTex(this, d.dir, near)); d.zone.body.enable = !near;
+      d.open = near; d.img.setTexture(doorTex(this, d.dir, near, d.style)); d.zone.body.enable = !near;
     }
   }
   removeBuilding(b) {
@@ -564,7 +576,7 @@ export class WorldScene extends Phaser.Scene {
       const [bw, bh] = this.dims(d, b.rot || 0);
       if (tx < b.tx + bw && tx + tw > b.tx && ty < b.ty + bh && ty + th > b.ty) return 'Something is already there.';
     }
-    if (!exclude && def.max && S.buildings.filter(b => b.type === type).length >= def.max) return `You can only build ${def.max} ${def.name}.`;
+    if (!exclude && def.max && builtCount(type) >= def.max) return `You can only build ${def.max} ${def.name}.`;
     return true;
   }
   confirmPlacement() {
@@ -832,7 +844,9 @@ export class WorldScene extends Phaser.Scene {
     this.faceTo(n.x, n.y);
     let power = 1, slot = -1;
     if (def.tool) { const t = bestTool(def.tool); if (t.slot >= 0) { power = t.power; slot = t.slot; } }
-    if (def.handsOk === false && slot < 0) { UI.toast(`You need a ${def.tool === 'pick' ? 'pickaxe' : 'axe'} for this.`); return; }
+    const toolName = def.tool === 'pick' ? 'pickaxe' : 'axe';
+    if (def.minPower && power < def.minPower) { UI.toast(`You need a ${def.minPower >= 6 ? 'steel' : 'metal'} ${toolName} or better for this.`); return; }
+    if (def.handsOk === false && slot < 0) { UI.toast(`You need a ${toolName} for this.`); return; }
     this.swingFx(n.x, n.y - 25);
     const dmg = Math.min(power, n.hp);
     n.hp -= dmg;
