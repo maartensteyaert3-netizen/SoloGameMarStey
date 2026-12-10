@@ -37,6 +37,9 @@ window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
 
 // offline support
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW failed', e));
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(e => console.warn('SW failed', e));
+  // When a new version takes over, reload once so the new files are used straight away.
+  const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; save(); location.reload(); } });
 }
 setInterval(() => save(), 30000);

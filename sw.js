@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change so phones pick up the update.
-const VERSION = 'scrapstead-v2';
+const VERSION = 'scrapstead-v3';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css', 'lib/phaser.min.js',
   'src/main.js', 'src/world.js', 'src/ui.js', 'src/art.js', 'src/state.js',
@@ -11,6 +11,7 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 // Network first (so updates arrive when online), cache as fallback (offline play).
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); return r; })
+  // cache: 'no-cache' makes the browser check with the server instead of reusing its own 10-minute HTTP cache.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); return r; })
     .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
 });
