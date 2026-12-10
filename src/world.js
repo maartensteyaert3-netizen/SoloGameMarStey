@@ -43,6 +43,7 @@ export class WorldScene extends Phaser.Scene {
     const [W, H] = this.def.size;
     this.W = W; this.H = H;
     this.rng = mulberry(this.def.seed);
+    this.drng = mulberry(this.def.seed + 991); // decoration only, so it never shifts the map layout
     this.occ = new Uint8Array(W * H);
     this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
@@ -59,6 +60,7 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, W * TILE, H * TILE);
     this.cameras.main.startFollow(this.player.spr, true, 0.15, 0.15);
     this.cameras.main.setBackgroundColor('#20241c');
+    this.addMood();
     this.onResize(); this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
     this.cameras.main.fadeIn(350, 0, 0, 0);
@@ -69,6 +71,15 @@ export class WorldScene extends Phaser.Scene {
 
     UI.enterMap(this.def);
     if (!S.seenIntro) { S.seenIntro = true; UI.showIntro(); }
+  }
+
+  // Camera-wide colour grade: slightly desaturated and warm, with darker screen edges.
+  addMood() {
+    const cam = this.cameras.main;
+    if (this.game.renderer.type !== Phaser.WEBGL || !cam.postFX) return;
+    const cm = cam.postFX.addColorMatrix();
+    cm.saturate(-0.12);
+    cam.postFX.addVignette(0.5, 0.5, 1.1, 0.16);
   }
 
   onResize() {
@@ -92,7 +103,9 @@ export class WorldScene extends Phaser.Scene {
     const city = def.ground === 'city';
     for (let i = 0; i < (W * H) / (city ? 14 : 22); i++) {
       const k = rng(); const key = city ? (k < 0.55 ? 'patch_dry' : k < 0.8 ? 'patch_dirt' : 'patch_dark') : (k < 0.35 ? 'patch_dirt' : k < 0.6 ? 'patch_dry' : 'patch_dark');
-      this.add.image(rng() * W * TILE, rng() * H * TILE, key).setScale((0.6 + rng() * 0.9) / R).setAngle(rng() * 360).setDepth(-8).setAlpha(0.9);
+      // (rng calls kept identical so map layouts stay the same; only a share of the patches is drawn)
+      const px = rng() * W * TILE, py = rng() * H * TILE, ps = (0.6 + rng() * 0.9) / R, pa = rng() * 360;
+      if (this.drng() < (key === 'patch_dirt' ? 0.35 : 0.7)) this.add.image(px, py, key).setScale(ps * 1.6).setAngle(pa).setDepth(-8).setAlpha(0.6);
     }
     void blob;
 
@@ -152,6 +165,8 @@ export class WorldScene extends Phaser.Scene {
       this.add.image(x, y, key).setScale(1 / R).setDepth(-5).setAlpha(0.8).setAngle(rng() * 20 - 10);
     }
 
+    this.softenGround(g);
+
     // exit sign
     this.add.image(this.sign.x, this.sign.y, 'sign').setOrigin(0.5, 1).setScale(1 / R).setDepth(this.sign.y);
     this.signGlow = this.add.image(this.sign.x, this.sign.y - 8, 'ring').setScale(1 / R * 1.2).setDepth(-4).setAlpha(0.7);
@@ -162,9 +177,50 @@ export class WorldScene extends Phaser.Scene {
     this.scatterSpecs = def.scatter;
     for (const sc of def.scatter) for (let n = 0; n < sc.count; n++) this.placeNode(sc.node);
 
+    if (def.ground === 'city') this.placeHoloPosts(g);
+
     // map edge: a ring of dense trees / rubble so it does not look cut off
     for (let x = 0; x < W; x += 1) { this.edgeDeco(x, -0.3); this.edgeDeco(x, H + 0.4); }
     for (let y = 0; y < H; y += 1) { this.edgeDeco(-0.4, y + 0.5); this.edgeDeco(W + 0.4, y + 0.5); }
+  }
+
+  // Blend hard tile edges: soft dirt spill around paths, grass tufts creeping over borders.
+  softenGround(g) {
+    const { W, H } = this, r = this.drng;
+    const soft = t => t === T.PATH || t === T.DIRT;
+    const grassy = t => t <= 5;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = g[y][x];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = g[ny][nx];
+        const ex = (x + 0.5 + dx * 0.5) * TILE, ey = (y + 0.5 + dy * 0.5) * TILE;
+        if (soft(t) && grassy(n)) { // dirt spilling into the grass
+          for (let k = 0; k < 2; k++) this.add.image(ex + (dy ? (r() - 0.5) * TILE : dx * 6), ey + (dx ? (r() - 0.5) * TILE : dy * 6), 'dirt_soft').setScale((0.5 + r() * 0.3) / R).setAngle(r() * 360).setDepth(-8).setAlpha(0.95);
+        }
+        if (grassy(t) && !grassy(n) && n !== T.WALK && r() < 0.6) { // grass creeping over the edge
+          for (let k = 0; k < 2; k++) this.add.image(ex + (dy ? (r() - 0.5) * TILE : -dx * 2), ey + (dx ? (r() - 0.5) * TILE : -dy * 2) + 4, 'tuft').setScale((0.7 + r() * 0.5) / R).setFlipX(r() < 0.5).setDepth(-6);
+        }
+      }
+    }
+  }
+
+  // Futuristic touch in the city: broken holo sign posts along the sidewalks.
+  placeHoloPosts(g) {
+    const { W, H } = this, r = this.drng;
+    let placed = 0;
+    for (let tries = 0; tries < 400 && placed < 7; tries++) {
+      const x = 1 + Math.floor(r() * (W - 2)), y = 1 + Math.floor(r() * (H - 2));
+      if (g[y][x] !== T.WALK) continue;
+      const o = this.occ[y * W + x]; if (o === 1 || o === 3) continue;
+      this.occ[y * W + x] = 1;
+      const px = x * TILE + 20, py = (y + 1) * TILE - 10;
+      this.add.image(px, py, 'holo_post').setOrigin(0.25, 0.94).setScale(1 / R).setDepth(py);
+      const gl = this.add.image(px + 22, py - 52, 'glow').setScale(1.3).setTint(0x40e0e8).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.35).setDepth(py + 1);
+      this.tweens.add({ targets: gl, alpha: 0.12, duration: 80 + r() * 120, yoyo: true, repeat: -1, repeatDelay: 1500 + r() * 4000 });
+      this.addSolid(px, py - 4, 14, 10);
+      placed++;
+    }
   }
 
   edgeDeco(tx, ty) {
