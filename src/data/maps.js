@@ -6,6 +6,7 @@
 //   ground   : 'grass' | 'dry' | 'city'
 //   safe     : no enemies, you can build here (only 'home')
 //   roads    : number of roads crossing the map
+//   rails    : number of railway tracks crossing the map (Rail Yard)
 //   houses   : ruined houses [{ count, w:[min,max], h:[min,max], style:'concrete'|'brick'|'cabin' }]
 //   scatter  : nodes from nodes.js [{ node, count }]
 //   enemies  : [{ type (from enemies.js), count }]
@@ -19,7 +20,7 @@ export const MAPS = {
     desc: 'Your base. Safe. Build, craft and store your loot here.',
     buildArea: { x: 13, y: 10, w: 14, h: 12 },
     roads: 0, houses: [],
-    scatter: [ { node: 'tree', count: 40 }, { node: 'rock', count: 14 }, { node: 'bush', count: 12 }, { node: 'shrub', count: 14 }, { node: 'mushrooms', count: 6 } ],
+    scatter: [ { node: 'tree', count: 40 }, { node: 'rock', count: 14 }, { node: 'bush', count: 12 }, { node: 'shrub', count: 14 }, { node: 'mushrooms', count: 6 }, { node: 'pine', count: 8 } ],
     enemies: [],
   },
   woods: {
@@ -28,7 +29,8 @@ export const MAPS = {
     roads: 0,
     houses: [ { count: 2, w: [5, 7], h: [4, 6], style: 'cabin' } ],
     scatter: [ { node: 'tree', count: 90 }, { node: 'deadtree', count: 10 }, { node: 'rock', count: 35 }, { node: 'bush', count: 30 },
-               { node: 'shrub', count: 30 }, { node: 'mushrooms', count: 28 }, { node: 'crate', count: 5 }, { node: 'ore', count: 16 } ],
+               { node: 'shrub', count: 30 }, { node: 'mushrooms', count: 28 }, { node: 'crate', count: 5 }, { node: 'ore', count: 16 },
+               { node: 'hardwood', count: 14 }, { node: 'coal', count: 10 }, { node: 'pine', count: 16 } ],
     enemies: [ { type: 'zombie', count: 9 }, { type: 'boar', count: 5 } ],
     respawn: 60,
   },
@@ -38,10 +40,21 @@ export const MAPS = {
     roads: 2,
     houses: [ { count: 5, w: [6, 9], h: [5, 7], style: 'concrete' }, { count: 3, w: [5, 7], h: [5, 6], style: 'brick' } ],
     scatter: [ { node: 'car', count: 16 }, { node: 'barrel', count: 14 }, { node: 'crate', count: 14 }, { node: 'drone', count: 2 },
-               { node: 'rock', count: 12 }, { node: 'deadtree', count: 14 }, { node: 'shrub', count: 20 }, { node: 'tree', count: 10 } ],
+               { node: 'rock', count: 12 }, { node: 'deadtree', count: 14 }, { node: 'shrub', count: 20 }, { node: 'tree', count: 10 }, { node: 'coal', count: 4 } ],
     enemies: [ { type: 'zombie', count: 14 }, { type: 'runner', count: 5 }, { type: 'brute', count: 1 } ],
+    respawn: 45,
+  },
+  railyard: {
+    name: 'Rail Yard', tier: 3, size: [72, 60], ground: 'dry', seed: 4417,
+    desc: 'An overgrown freight yard. Ironwood, titanium rock, coal and freight containers. Armored zombies.',
+    roads: 0, rails: 3,
+    houses: [ { count: 3, w: [7, 10], h: [5, 7], style: 'concrete' }, { count: 2, w: [5, 7], h: [5, 6], style: 'brick' } ],
+    scatter: [ { node: 'container', count: 14 }, { node: 'ironwood', count: 16 }, { node: 'titanium', count: 16 }, { node: 'coal', count: 10 },
+               { node: 'pine', count: 14 }, { node: 'hardwood', count: 6 }, { node: 'barrel', count: 14 }, { node: 'car', count: 6 }, { node: 'crate', count: 8 },
+               { node: 'rock', count: 14 }, { node: 'deadtree', count: 16 }, { node: 'shrub', count: 18 }, { node: 'mushrooms', count: 8 } ],
+    enemies: [ { type: 'zombie', count: 10 }, { type: 'runner', count: 6 }, { type: 'brute', count: 3 }, { type: 'armored', count: 7 } ],
     respawn: 45,
   },
 };
 
-export const MAP_ORDER = ['home', 'woods', 'street'];
+export const MAP_ORDER = ['home', 'woods', 'street', 'railyard'];

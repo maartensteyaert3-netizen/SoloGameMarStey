@@ -9,10 +9,11 @@
 //   container: true = you open it and pick what you want from 'done' (like a crate)
 //   lootPile : true = 'done' drops land in a loot pile you open and pick from (for valuable loot).
 //              Without it, everything goes straight into your backpack (normal gathering).
+//   minPower : the tool must have at least this power (4 = metal, 6 = steel). Tiered materials use it.
 //   'cogs' in a drop list always goes straight to your wallet. Zombie drops are a loot pile.
 
 export const NODES = {
-  tree:     { name: 'Tree', textures: ['tree_oak', 'tree_oak2', 'tree_pine'], hp: 8, tool: 'axe',
+  tree:     { name: 'Tree', textures: ['tree_oak', 'tree_oak2'], hp: 8, tool: 'axe',
               hit: [['wood', 1, 2]], done: [['wood', 2, 3]], solid: true, body: [28, 18] },
   deadtree: { name: 'Dead tree', textures: ['tree_dead'], hp: 5, tool: 'axe',
               hit: [['wood', 1, 1]], done: [['wood', 2, 3]], solid: true, body: [24, 16] },
@@ -34,4 +35,21 @@ export const NODES = {
               hit: [['scrap', 1, 2], ['cloth', 1, 1, 0.1]], done: [['scrap', 4, 7], ['cogs', 3, 8], ['parts', 1, 1, 0.2]], solid: true, body: [190, 56] },
   drone:    { name: 'Crashed drone', textures: ['drone'], hp: 20, tool: 'pick', handsOk: false,
               hit: [['scrap', 1, 1], ['parts', 0, 1]], done: [['parts', 2, 4], ['cogs', 5, 12], ['metal', 1, 2, 0.4]], solid: true, body: [110, 40] },
+  pine:     { name: 'Pine', textures: ['tree_pine'], hp: 8, tool: 'axe',
+              hit: [['wood', 1, 2], ['resin', 1, 1, 0.12]], done: [['wood', 2, 3], ['resin', 1, 2, 0.5]], solid: true, body: [26, 16] },
+
+  // --- tier 2 ---
+  hardwood: { name: 'Old oak', textures: ['tree_bigoak'], hp: 16, tool: 'axe', handsOk: false, minPower: 4,
+              hit: [['hardwood', 1, 1], ['bark', 1, 1, 0.4]], done: [['hardwood', 2, 3], ['bark', 1, 2]], solid: true, body: [36, 20] },
+  coal:     { name: 'Coal seam', textures: ['coal'], hp: 12, tool: 'pick', handsOk: false,
+              hit: [['coal', 1, 1], ['stone', 0, 1]], done: [['coal', 1, 3]], solid: true, body: [64, 30] },
+
+  // --- tier 3 ---
+  ironwood: { name: 'Ironwood tree', textures: ['tree_ironwood'], hp: 24, tool: 'axe', handsOk: false, minPower: 6,
+              hit: [['ironwood', 1, 1], ['resin', 1, 1, 0.2]], done: [['ironwood', 2, 3], ['resin', 1, 2, 0.5]], solid: true, body: [34, 20] },
+  titanium: { name: 'Titanium rock cut', textures: ['rock_ti'], hp: 24, tool: 'pick', handsOk: false, minPower: 6,
+              hit: [['titanium_ore', 1, 1], ['stone', 0, 1]], done: [['titanium_ore', 1, 3]], solid: true, body: [64, 30] },
+  container:{ name: 'Freight container', textures: ['container', 'container2', 'container3'], hp: 3, tool: null, container: true,
+              hit: [], done: [['synth_fiber', 2, 4], ['cloth', 1, 3, 0.6], ['scrap', 2, 4, 0.5], ['cogs', 4, 10, 0.8], ['metal', 1, 2, 0.3], ['parts', 1, 1, 0.15], ['canned_food', 1, 2, 0.3]],
+              solid: true, body: [170, 52] },
 };
