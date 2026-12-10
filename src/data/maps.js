@@ -16,11 +16,11 @@
 
 export const MAPS = {
   home: {
-    name: 'Homestead', tier: 0, safe: true, regrow: 24 * 60 * 60, size: [40, 34], ground: 'grass', seed: 11,
+    name: 'Homestead', tier: 0, safe: true, regrow: 24 * 60 * 60, size: [52, 44], ground: 'grass', seed: 11,
     desc: 'Your base. Safe. Build, craft and store your loot here.',
-    buildArea: { x: 13, y: 10, w: 14, h: 12 },
+    buildArea: { x: 7, y: 6, w: 28, h: 22 }, // grew from 14x12 at x13,y10: old bases stay inside
     roads: 0, houses: [],
-    scatter: [ { node: 'tree', count: 40 }, { node: 'rock', count: 14 }, { node: 'bush', count: 12 }, { node: 'shrub', count: 14 }, { node: 'mushrooms', count: 6 }, { node: 'pine', count: 8 } ],
+    scatter: [ { node: 'tree', count: 50 }, { node: 'rock', count: 18 }, { node: 'bush', count: 16 }, { node: 'shrub', count: 18 }, { node: 'mushrooms', count: 8 }, { node: 'pine', count: 12 } ],
     enemies: [],
   },
   woods: {
