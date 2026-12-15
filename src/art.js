@@ -1269,9 +1269,148 @@ export function generateTextures(scene) {
   patch('patch_dark', ['rgba(74,90,50,0.2)', 'rgba(64,80,44,0.16)'], ['#3a4a2a'], 0);
   makeTex(scene, 'dirt_soft', 64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(98,82,60,0.95)'); g.addColorStop(0.5, 'rgba(96,80,58,0.7)'); g.addColorStop(1, 'rgba(90,76,54,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, { finish: false });
   makeTex(scene, 'tuft', 24, 16, c => { for (let k = 0; k < 16; k++) { const x = rr(4, 20), l = rr(4, 11), b = rr(-3, 3); c.strokeStyle = pick(['#3e4a2c', '#4f5e35', '#5a6a3b', '#66733f', '#46542f']); c.lineWidth = rr(0.5, 0.9); c.beginPath(); c.moveTo(x, 15); c.quadraticCurveTo(x + b * 0.3, 15 - l * 0.6, x + b, 15 - l); c.stroke(); } }, { finish: false });
+  extraTextures(scene);
   makeTex(scene, 'puddle', 70, 34, c => {
     c.save(); c.beginPath(); for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI * 2, r = 1 + rr(-0.12, 0.12); const x = 35 + Math.cos(a) * 30 * r, y = 17 + Math.sin(a) * 12 * r; k ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); c.clip();
     const g = c.createLinearGradient(8, 4, 62, 30); g.addColorStop(0, 'rgba(120,138,150,0.32)'); g.addColorStop(0.45, 'rgba(46,54,60,0.32)'); g.addColorStop(1, 'rgba(24,28,32,0.4)'); c.fillStyle = g; c.fillRect(0, 0, 70, 34);
     ell(c, 26, 12, 13, 2.2, 'rgba(210,222,230,0.16)'); c.restore();
     c.strokeStyle = 'rgba(20,22,24,0.25)'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(35, 17, 30, 12, 0, 0.2, Math.PI - 0.2); c.stroke(); }, { finish: false });
+}
+
+// ---------- survival update: water, military loot, supply drops, plane wreck, guns ----------
+function drawPond(c, w, h) {
+  const cx = w / 2, cy = h / 2 + 4;
+  // muddy bank
+  c.save(); c.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI * 2, r = 1 + Math.sin(a * 3) * 0.06 + rr(-0.05, 0.05); const x = cx + Math.cos(a) * (w / 2 - 4) * r, y = cy + Math.sin(a) * (h / 2 - 8) * r; k ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath();
+  c.fillStyle = lin(c, 0, cy - h / 2, 0, cy + h / 2, ['#5a5038', '#4a4230']); c.fill(); c.restore();
+  stains(c, 6, 8, w - 12, h - 14, 14, '#3e4a28', [0.3, 0.5], [3, 7]);
+  // water
+  c.save(); c.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI * 2, r = 1 + Math.sin(a * 3 + 1) * 0.05; const x = cx + Math.cos(a) * (w / 2 - 12) * r, y = cy + Math.sin(a) * (h / 2 - 14) * r; k ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); c.clip();
+  c.fillStyle = lin(c, 0, cy - h / 2, 0, cy + h / 2, ['#2a3a40', '#3a5260', '#22323a']); c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(0, 0, w, 8); // bank shadow on the water
+  for (let k = 0; k < 7; k++) { c.strokeStyle = `rgba(200,220,230,${rr(0.12, 0.25)})`; c.lineWidth = 0.7; const y = rr(14, h - 16), x = rr(16, w - 40); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 8, y - 1.5, x + rr(14, 26), y); c.stroke(); }
+  ell(c, cx - 14, cy - 4, 18, 3, 'rgba(210,225,235,0.12)');
+  c.restore();
+  // reeds and stones on the bank
+  for (let k = 0; k < 18; k++) { const a = rr(0, Math.PI * 2), x = cx + Math.cos(a) * (w / 2 - 10), y = cy + Math.sin(a) * (h / 2 - 11); const l = rr(5, 12);
+    c.strokeStyle = pick(['#4a5a2c', '#5a6a34', '#3e4a26']); c.lineWidth = 0.9; c.beginPath(); c.moveTo(x, y); c.lineTo(x + rr(-2, 2), y - l); c.stroke(); }
+  for (let k = 0; k < 6; k++) { const a = rr(0, Math.PI * 2); ell(c, cx + Math.cos(a) * (w / 2 - 8), cy + Math.sin(a) * (h / 2 - 9), rr(2, 4), rr(1.5, 2.5), pick(['#7a786e', '#8a877c', '#6a6860'])); }
+}
+function milBox(c, x, y, bw, bd, fh, col) {
+  // top face
+  c.fillStyle = lin(c, 0, y, 0, y + bd, [shade(col, 26), shade(col, 10)]); c.fillRect(x, y, bw, bd);
+  // front face
+  c.fillStyle = lin(c, 0, y + bd, 0, y + bd + fh, [col, shade(col, -26)]); c.fillRect(x, y + bd, bw, fh);
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x, y + bd, bw, 1.2);
+  // ribs, latches, handles
+  c.fillStyle = shade(col, -34); for (const rx of [x + 4, x + bw - 8]) c.fillRect(rx, y + bd, 4, fh);
+  c.fillStyle = '#2a2c26'; for (const lx of [x + bw * 0.3, x + bw * 0.7]) { c.fillRect(lx - 2.5, y + bd + 1, 5, 5); c.fillStyle = '#8a8c80'; c.fillRect(lx - 1, y + bd + 2, 2, 2); c.fillStyle = '#2a2c26'; }
+  c.fillStyle = 'rgba(230,220,180,0.55)'; c.font = 'bold 5.5px sans-serif'; c.fillText('▲ 14-2', x + bw / 2 - 9, y + bd + fh / 2 + 4);
+  stains(c, x, y, bw, bd + fh, 6, '#2a2418', [0.15, 0.3], [2, 6]);
+  speckle(c, x, y, bw, bd + fh, 30, [shade(col, 30), shade(col, -40)], [0.4, 1]);
+}
+function drawMilCrate(c, w, h) {
+  shadow(c, w / 2 + 3, h - 6, w / 2 - 4, 7, 0.5);
+  milBox(c, 7, 12, w - 14, 12, h - 30, '#4e5636');
+}
+function drawAirdrop(c, w, h) {
+  shadow(c, w / 2 + 4, h - 6, w / 2 - 2, 8, 0.5);
+  // collapsed parachute draped behind
+  c.fillStyle = lin(c, 0, 4, 0, 26, ['#c8b890', '#8a7a5a']); c.beginPath(); c.moveTo(4, 30); c.quadraticCurveTo(10, 4, 40, 6); c.quadraticCurveTo(64, 4, w - 6, 24); c.lineTo(w - 12, 30); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(80,66,40,0.5)'; c.lineWidth = 0.6; for (const x of [18, 32, 46, 60]) { c.beginPath(); c.moveTo(x, 7); c.lineTo(x - 2, 30); c.stroke(); }
+  c.strokeStyle = 'rgba(220,210,190,0.7)'; c.lineWidth = 0.5; for (const x of [12, 30, 50, 66]) { c.beginPath(); c.moveTo(x, 14); c.lineTo(w / 2, 26); c.stroke(); }
+  milBox(c, 10, 22, w - 20, 12, h - 42, '#5a5e3c');
+  // bright marker strap
+  c.fillStyle = '#c86a2a'; c.fillRect(w / 2 - 2, 22, 4, h - 30);
+}
+function drawParachute(c, w, h) {
+  // canopy seen from below-side, with lines down to the crate
+  c.fillStyle = lin(c, 0, 0, 0, 30, ['#d8c8a0', '#9a8a64']); c.beginPath(); c.moveTo(4, 30); c.quadraticCurveTo(w / 2, -12, w - 4, 30); c.quadraticCurveTo(w * 0.75, 22, w / 2, 28); c.quadraticCurveTo(w * 0.25, 22, 4, 30); c.fill();
+  c.strokeStyle = 'rgba(90,76,50,0.5)'; c.lineWidth = 0.7; for (const t of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(w * t, 4 + Math.abs(t - 0.5) * 30); c.lineTo(w * t, 27); c.stroke(); }
+  c.strokeStyle = 'rgba(230,220,200,0.7)'; c.lineWidth = 0.5; for (const x of [6, w * 0.3, w * 0.7, w - 6]) { c.beginPath(); c.moveTo(x, 29); c.lineTo(w / 2, h - 26); c.stroke(); }
+  milBox(c, w / 2 - 16, h - 28, 32, 8, 16, '#5a5e3c');
+}
+function drawPlaneShadow(c, w, h) {
+  c.fillStyle = 'rgba(0,0,0,1)';
+  c.beginPath(); c.ellipse(w / 2, h / 2, w / 2 - 4, 9, 0, 0, Math.PI * 2); c.fill(); // fuselage
+  c.beginPath(); c.moveTo(w * 0.42, h / 2); c.lineTo(w * 0.52, 4); c.lineTo(w * 0.6, 4); c.lineTo(w * 0.56, h / 2); c.lineTo(w * 0.6, h - 4); c.lineTo(w * 0.52, h - 4); c.closePath(); c.fill(); // wings
+  c.beginPath(); c.moveTo(14, h / 2); c.lineTo(6, h / 2 - 22); c.lineTo(16, h / 2 - 22); c.lineTo(26, h / 2); c.lineTo(16, h / 2 + 22); c.lineTo(6, h / 2 + 22); c.closePath(); c.fill(); // tail
+}
+function drawFuselage(c, w, h) {
+  shadow(c, w / 2 + 8, h - 12, w / 2 - 10, 12, 0.55);
+  const top = 22, bot = h - 14, x0 = 14, x1 = w - 22;
+  // torn tube of the cargo plane, lying on its side
+  c.fillStyle = lin(c, 0, top, 0, bot, ['#c8ccc8', '#a0a6a4', '#6a706e', '#3e4442']); c.beginPath(); c.moveTo(x0, top + 8); c.quadraticCurveTo(x0 + 6, top - 2, x0 + 30, top); c.lineTo(x1, top + 2); c.lineTo(x1 + 8, top + 10); c.lineTo(x1 + 2, bot - 6); c.lineTo(x1 - 6, bot); c.lineTo(x0 + 24, bot); c.quadraticCurveTo(x0 - 4, bot - 4, x0, top + 8); c.closePath(); c.fill();
+  // torn open end showing ribs inside
+  c.fillStyle = '#1e2220'; c.beginPath(); c.ellipse(x1 + 2, (top + bot) / 2 + 2, 10, (bot - top) / 2 - 4, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#7a807c'; c.lineWidth = 1.2; for (let k = 0; k < 4; k++) { c.beginPath(); c.ellipse(x1 - 2 - k * 3, (top + bot) / 2 + 2, 8, (bot - top) / 2 - 6, 0, -1.2, 1.2); c.stroke(); }
+  for (let k = 0; k < 8; k++) poly(c, [[x1 + rr(-2, 6), top + 4 + k * 5], [x1 + rr(8, 14), top + 6 + k * 5], [x1 + rr(2, 8), top + 9 + k * 5]], '#9aa09c');
+  // panel seams, rivets, windows and a faded stripe
+  c.strokeStyle = 'rgba(40,44,42,0.45)'; c.lineWidth = 0.5; for (let x = x0 + 30; x < x1; x += 22) { c.beginPath(); c.moveTo(x, top + 1); c.lineTo(x, bot); c.stroke(); }
+  c.fillStyle = 'rgba(30,34,32,0.6)'; for (let x = x0 + 34; x < x1 - 10; x += 7) c.fillRect(x, top + 5, 0.8, 0.8);
+  c.fillStyle = '#5a6a4a'; c.fillRect(x0 + 20, (top + bot) / 2 - 3, x1 - x0 - 30, 5);
+  for (let x = x0 + 40; x < x1 - 20; x += 18) { c.fillStyle = '#1e2624'; rrect(c, x, top + 8, 7, 6, 2); c.fill(); c.fillStyle = 'rgba(160,190,200,0.35)'; c.fillRect(x + 1, top + 9, 2, 2); }
+  // scorch marks, dents, dirt, grass growing over the bottom edge
+  stains(c, x0, top, x1 - x0, bot - top, 14, '#1a1a18', [0.25, 0.5], [4, 12]);
+  streaks(c, x0 + 10, top + 8, x1 - x0 - 20, bot - top - 10, 10, '#5a3a20', 0.3);
+  stains(c, x0, bot - 8, x1 - x0, 8, 18, '#3e5228', [0.4, 0.6], [2, 5]);
+  // broken wing stub
+  poly(c, [[w * 0.4, top + 4], [w * 0.34, 4], [w * 0.5, 2], [w * 0.52, top + 2]], '#8a908c');
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(w * 0.4, top + 2, w * 0.12, 2);
+}
+function drawWell(c, w, h) {
+  shadow(c, w / 2 + 3, h - 7, w / 2 - 6, 7, 0.5);
+  const cx = w / 2, rimY = h - 38;
+  // round stone shaft
+  c.fillStyle = lin(c, 8, 0, w - 8, 0, ['#9a968c', '#7a776e', '#4e4c46']); c.fillRect(10, rimY, w - 20, 28); ell(c, cx, rimY + 28, (w - 20) / 2, 5, '#4e4c46');
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 5; k++) { const x = 10 + k * ((w - 20) / 5) + (r % 2) * 4, y = rimY + r * 7; c.strokeStyle = 'rgba(40,38,34,0.5)'; c.lineWidth = 0.6; c.strokeRect(x, y, (w - 20) / 5, 7); }
+  ell(c, cx, rimY, (w - 20) / 2, 6, '#8a877e'); ell(c, cx, rimY, (w - 26) / 2, 4, '#141a1c'); ell(c, cx - 3, rimY + 1, 6, 1.2, 'rgba(120,160,180,0.35)');
+  // wooden frame, roof and crank
+  for (const x of [12, w - 17]) { c.fillStyle = lin(c, x, 0, x + 5, 0, ['#7a5a38', '#4a3420']); c.fillRect(x, 14, 5, rimY - 10); }
+  c.fillStyle = lin(c, 0, 10, 0, 18, ['#6a4a2c', '#4a3420']); c.fillRect(10, 18, w - 20, 4);
+  c.fillStyle = '#3a2a1a'; poly(c, [[4, 18], [cx, 2], [w - 4, 18]], '#5a3a22'); for (let k = 0; k < 4; k++) woodPlank(c, 6 + k * 2, 14 - k * 3, w - 12 - k * 4, 3, pick(['#7a5a38', '#6a4a2c']));
+  c.strokeStyle = '#b09a6a'; c.lineWidth = 1; c.beginPath(); c.moveTo(cx, 22); c.lineTo(cx, rimY - 4); c.stroke();
+  c.fillStyle = lin(c, 0, rimY - 12, 0, rimY - 2, ['#8a7a5a', '#5a4a30']); rrect(c, cx - 5, rimY - 12, 10, 9, 2); c.fill();
+  c.fillStyle = '#3a3e42'; c.fillRect(w - 14, 19, 8, 2); c.fillRect(w - 8, 19, 2, 8);
+  stains(c, 10, rimY, w - 20, 28, 8, '#3e5228', [0.3, 0.5], [2, 5]);
+}
+function gunIcon(c, len, stockCol, metal, opts = {}) {
+  c.save(); c.translate(24, 26); c.rotate(-0.35);
+  const L = len / 2;
+  if (opts.stock) { c.fillStyle = lin(c, 0, -4, 0, 8, [shade(stockCol, 20), stockCol, shade(stockCol, -30)]); c.beginPath(); c.moveTo(-L, -1); c.lineTo(-L * 0.3, -3); c.lineTo(-L * 0.2, 3); c.lineTo(-L * 0.4, 4); c.lineTo(-L, 7); c.closePath(); c.fill(); }
+  c.fillStyle = lin(c, 0, -4, 0, 3, [shade(metal, 40), metal, shade(metal, -30)]);
+  c.fillRect(opts.stock ? -L * 0.32 : -L, -4, opts.stock ? L * 1.32 : L * 2, opts.thick || 5); // receiver + barrel
+  if (opts.double) { c.fillStyle = shade(metal, -20); c.fillRect(-L * 0.2, -1.6, L * 1.2, 1); }
+  if (opts.grip) { c.fillStyle = lin(c, 0, 0, 6, 0, [shade(stockCol, 10), shade(stockCol, -20)]); c.beginPath(); c.moveTo(opts.stock ? -L * 0.2 : -L + 2, 0); c.lineTo(opts.stock ? -L * 0.05 : -L + 9, 0); c.lineTo(opts.stock ? -L * 0.1 : -L + 7, 12); c.lineTo(opts.stock ? -L * 0.3 : -L, 12); c.closePath(); c.fill(); }
+  if (opts.fore) { c.fillStyle = stockCol; rrect(c, L * 0.05, 0, L * 0.45, 4, 1.5); c.fill(); }
+  if (opts.scope) { c.fillStyle = '#1e2224'; rrect(c, -L * 0.25, -9, L * 0.55, 4, 1.8); c.fill(); ell(c, L * 0.3, -7, 1, 2, '#6a9ab0'); }
+  c.strokeStyle = shade(metal, -40); c.lineWidth = 1; c.beginPath(); c.arc(opts.stock ? -L * 0.12 : -L + 10, 2, 3, 0, Math.PI); c.stroke(); // trigger guard
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(opts.stock ? -L * 0.3 : -L, -4, opts.stock ? L * 1.3 : L * 2, 0.7);
+  c.restore();
+}
+function rounds(c, col, tip, n, wd, ln) {
+  for (let k = 0; k < n; k++) { const x = 10 + k * (28 / Math.max(1, n - 1)), y = 14 + (k % 2) * 4;
+    c.fillStyle = lin(c, x, 0, x + wd, 0, [shade(col, 40), col, shade(col, -40)]); rrect(c, x, y + ln * 0.3, wd, ln * 0.7, 1); c.fill();
+    c.fillStyle = lin(c, x, 0, x + wd, 0, [shade(tip, 40), tip, shade(tip, -40)]); c.beginPath(); c.moveTo(x, y + ln * 0.3); c.quadraticCurveTo(x + wd / 2, y - 2, x + wd, y + ln * 0.3); c.fill(); }
+}
+Object.assign(ICON, {
+  sulfur(c) { for (const [x, y, r] of [[18, 28, 9], [30, 24, 8], [26, 34, 7]]) { poly(c, [[x - r, y], [x - r * 0.4, y - r], [x + r * 0.6, y - r * 0.8], [x + r, y + 1], [x + r * 0.3, y + r * 0.8], [x - r * 0.6, y + r * 0.7]], lin(c, x - r, y - r, x + r, y + r, ['#f0e070', '#d0b030', '#8a7018'])); } speckle(c, 10, 16, 28, 24, 20, ['#fff4a0', '#8a7018'], [0.4, 1]); },
+  gunpowder(c) { ell(c, 24, 34, 15, 6, '#2a2a26'); c.fillStyle = lin(c, 0, 14, 0, 34, ['#4a4a44', '#1e1e1c']); c.beginPath(); c.moveTo(10, 34); c.quadraticCurveTo(24, 6, 38, 34); c.fill(); speckle(c, 12, 16, 24, 18, 40, ['#6a6a62', '#121210'], [0.5, 1.1]); },
+  pistol(c) { gunIcon(c, 26, '#3a2a1e', '#3a3e42', { grip: true }); },
+  shotgun(c) { gunIcon(c, 42, '#6a4a2c', '#4a4e52', { stock: true, fore: true, double: true, thick: 5 }); },
+  rifle(c) { gunIcon(c, 44, '#5a3a22', '#3a3e42', { stock: true, fore: true, scope: true, thick: 4 }); },
+  pistol_ammo(c) { rounds(c, '#c8a84a', '#b08a3a', 5, 5, 12); },
+  shells(c) { rounds(c, '#a03a2a', '#c8a84a', 4, 7, 16); },
+  rifle_ammo(c) { rounds(c, '#b09040', '#8a5a2a', 4, 5, 20); },
+  mre(c) { c.fillStyle = lin(c, 10, 10, 38, 40, ['#7a7a48', '#5a5a34', '#3e3e24']); rrect(c, 10, 10, 28, 30, 3); c.fill(); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(10, 14, 28, 2); c.fillStyle = 'rgba(230,220,180,0.7)'; c.font = 'bold 6px sans-serif'; c.fillText('MEAL', 17, 28); c.fillRect(14, 31, 20, 1); },
+});
+function extraTextures(scene) {
+  makeTex(scene, 'pond', 128, 64, drawPond, { light: 0.06 });
+  makeTex(scene, 'mil_crate', 68, 52, drawMilCrate);
+  makeTex(scene, 'airdrop', 80, 68, drawAirdrop);
+  makeTex(scene, 'parachute', 84, 120, drawParachute);
+  makeTex(scene, 'plane_shadow', 220, 70, drawPlaneShadow, { finish: false });
+  makeTex(scene, 'fuselage', 220, 92, drawFuselage, { grain: 0.1 });
+  makeTex(scene, 'b_well', 64, 96, drawWell);
+  makeTex(scene, 'proj_bullet', 26, 6, c => { c.fillStyle = lin(c, 0, 0, 26, 0, ['rgba(255,220,140,0)', 'rgba(255,230,160,0.7)', '#fff4d0']); c.fillRect(0, 2, 26, 2); }, { finish: false });
 }

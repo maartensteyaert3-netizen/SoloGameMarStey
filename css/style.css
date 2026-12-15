@@ -143,3 +143,43 @@ body.placing #place-layer { display: block; }
 .equip-row .eq-stat { margin-left: auto; align-self: center; text-align: right; font-weight: 700; font-size: 14px; }
 .equip-row .eq-stat small { font-weight: 400; opacity: .7; font-size: 10px; }
 .equip-row .slot.eq .dur { bottom: 15px; }
+
+/* hunger / thirst bars, survivor level */
+#needs { display: flex; gap: 6px; padding-left: 4px; }
+.need-b { display: flex; align-items: center; gap: 4px; background: rgba(20,18,12,0.7); padding: 2px 8px 2px 5px; border-radius: 10px; border: 1px solid #00000060; font-size: 12px; }
+.need-b > i { display: block; width: 52px; height: 7px; background: #1a1812; border-radius: 4px; overflow: hidden; border: 1px solid #000; }
+.need-b > i > i { display: block; height: 100%; width: 100%; transition: width .3s; }
+#need-food > i > i { background: #c8904a; } #need-water > i > i { background: #5a9ad0; }
+.need-b.low { animation: lowpulse 1s ease-in-out infinite; } .need-b.low > i > i { background: #d0584a !important; }
+@keyframes lowpulse { 50% { border-color: #d0584a; box-shadow: 0 0 6px #d0584a; } }
+#lvl { display: flex; flex-direction: column; align-items: center; margin-left: 4px; min-width: 26px; }
+#lvl b { font-size: 11px; line-height: 1; color: #f0d68a; } #lvl b::before { content: 'Lv '; font-weight: 400; opacity: .7; }
+#xp-bar { display: block; width: 30px; height: 3px; background: #1a1812; border-radius: 2px; overflow: hidden; margin-top: 2px; }
+#xp-fill { display: block; height: 100%; width: 0; background: #f0d060; }
+#horde-banner { display: none; font-size: 13px; font-weight: 700; color: #ffb090; background: rgba(60,14,10,0.8); border: 1px solid #a03a2a; padding: 3px 10px; border-radius: 10px; }
+#horde-banner.on { display: block; }
+#horde-banner.calm { color: #e0c8a0; background: rgba(20,18,12,0.7); border-color: #00000060; font-weight: 400; font-size: 11px; }
+#drop-arrow { position: fixed; left: 50%; top: 50%; z-index: 4; pointer-events: none; display: none; flex-direction: column; align-items: center; color: #f0d060; text-shadow: 0 1px 3px #000; }
+#drop-arrow.on { display: flex; }
+#drop-arrow .arr { font-size: 30px; line-height: 1; }
+#drop-arrow small { font-size: 11px; font-weight: 700; }
+#btn-sneak.on { background: rgba(70,90,60,0.92); border-color: #a8d890; }
+/* world map */
+.wmap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; border: 1px solid #000; background: #2a3020 center / cover no-repeat; }
+.wpin { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 1px; border: 0; background: none; padding: 0; }
+.wpin .dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 2px solid #e8dcb0; box-shadow: 0 2px 6px #000a; }
+.wpin small { font-size: 10px; font-weight: 700; background: rgba(10,10,8,0.75); padding: 0 5px; border-radius: 6px; white-space: nowrap; }
+.wpin.here .dot { box-shadow: 0 0 0 3px #f0d060, 0 2px 6px #000a; }
+.wpin.sel .dot { border-color: #f0d060; transform: scale(1.15); }
+.wpin.ev .dot { border-style: dashed; animation: lowpulse 1.6s ease-in-out infinite; }
+.wpin .bagmark { position: absolute; top: -8px; right: -8px; font-size: 14px; }
+.dot.t0 { background: #4a6a3a; } .dot.t1 { background: #6a6a2a; } .dot.t2 { background: #7a3a2a; } .dot.t3 { background: #3a4a6a; }
+.wsel { margin-top: 8px; }
+.trip { font-size: 12px; opacity: .85; }
+.lvl-box { background: var(--panel2); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+.lvl-box .bar { height: 8px; } .lvl-box .bar i { background: #f0d060; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.seg .tab { font-size: 12px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .wmap { max-height: 54vh; aspect-ratio: auto; height: 54vh; }
+}
