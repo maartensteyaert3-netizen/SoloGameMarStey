@@ -1,6 +1,7 @@
 // The world scene: builds a map from data, runs the player, nodes, zombies and base.
-import { R, TILE, T, generateTextures, wallTex, doorTex } from './art.js';
+import { R, TILE, T, generateTextures, wallTex, doorTex, CLUTTER, macroTexture } from './art.js';
 import { ITEMS } from './data/items.js';
+import { Atmosphere } from './atmos.js';
 import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
 import { MAPS, getMap } from './data/maps.js';
@@ -53,7 +54,7 @@ export class WorldScene extends Phaser.Scene {
     this.occ = new Uint8Array(W * H);
     this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
-    this.placing = null; this.dead = false; this.sneak = false; this.drops = []; this.horde = null;
+    this.placing = null; this.dead = false; this.edgeTrees = []; this.sneak = false; this.drops = []; this.horde = null;
     this.nextDrop = this.def.safe ? Infinity : Date.now() + (DROP_EVERY[0] + Math.random() * (DROP_EVERY[1] - DROP_EVERY[0])) * 1000;
 
     this.physics.world.setBounds(0, 0, W * TILE, H * TILE);
@@ -68,6 +69,10 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player.spr, true, 0.15, 0.15);
     this.cameras.main.setBackgroundColor('#20241c');
     this.addMood();
+    this.atmos = new Atmosphere(this);
+    for (const n of this.nodes) if (n.type === 'tree' || n.type === 'deadtree') this.atmos.addSwayer(n.spr, n.type === 'tree' ? 1 : 0.5);
+    for (const t of this.edgeTrees || []) this.atmos.addSwayer(t, 0.8);
+    this.events.once('shutdown', () => this.atmos.destroy());
     this.onResize(); this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
     this.cameras.main.fadeIn(350, 0, 0, 0);
@@ -92,7 +97,7 @@ export class WorldScene extends Phaser.Scene {
   onResize() {
     const cam = this.cameras.main; const { width, height } = this.scale;
     cam.setSize(width, height);
-    cam.setZoom(Math.max(0.5, Math.min(width, height) / (9 * TILE)));
+    cam.setZoom(Math.max(0.5, Math.min(width, height) / (6.5 * TILE)));
   }
 
   // ---------------------------------------------------------------- map gen
@@ -112,7 +117,7 @@ export class WorldScene extends Phaser.Scene {
       const k = rng(); const key = city ? (k < 0.55 ? 'patch_dry' : k < 0.8 ? 'patch_dirt' : 'patch_dark') : (k < 0.35 ? 'patch_dirt' : k < 0.6 ? 'patch_dry' : 'patch_dark');
       // (rng calls kept identical so map layouts stay the same; only a share of the patches is drawn)
       const px = rng() * W * TILE, py = rng() * H * TILE, ps = (0.6 + rng() * 0.9) / R, pa = rng() * 360;
-      if (this.drng() < (key === 'patch_dirt' ? 0.35 : 0.7)) this.add.image(px, py, key).setScale(ps * 1.6).setAngle(pa).setDepth(-8).setAlpha(0.6);
+      this.drng(); void key; void px; void py; void ps; void pa; // blotch decals replaced by addMacro()
     }
     void blob;
 
@@ -182,6 +187,8 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.softenGround(g);
+    this.addMacro();
+    this.addClutter(g);
 
     // exit sign
     this.add.image(this.sign.x, this.sign.y, 'sign').setOrigin(0.5, 1).setScale(1 / R).setDepth(this.sign.y);
@@ -198,6 +205,35 @@ export class WorldScene extends Phaser.Scene {
     // map edge: a ring of dense trees / rubble so it does not look cut off
     for (let x = 0; x < W; x += 1) { this.edgeDeco(x, -0.3); this.edgeDeco(x, H + 0.4); }
     for (let y = 0; y < H; y += 1) { this.edgeDeco(-0.4, y + 0.5); this.edgeDeco(W + 0.4, y + 0.5); }
+  }
+
+  // Big soft light/dark and colour variation over the whole map (one stretched image).
+  addMacro() {
+    const key = macroTexture(this, 'macro_' + this.mapId + '_' + this.def.seed, this.W, this.H, (this.def.seed | 0) % 100000, this.def.ground);
+    this.add.image(0, 0, key).setOrigin(0).setDisplaySize(this.W * TILE, this.H * TILE).setDepth(-9).setAlpha(0.55);
+  }
+  // Grass clumps, flowers, leaves, stones, litter: hundreds of small details drawn with one Blitter.
+  addClutter(g) {
+    const { W, H } = this, r = this.drng;
+    const bl = this.add.blitter(0, 0, 'clutter').setScale(1 / R).setDepth(-6);
+    const kind = this.def.ground;
+    const nat = kind === 'dry' ? CLUTTER.dry : CLUTTER.nature;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = g[y][x]; let list = null, n = 0;
+      if (t <= 5) { list = nat; n = kind === 'city' ? 0.9 : 1.6; }
+      else if (t === T.DIRT || t === T.PATH) { list = ['stones', 'stones2', 'leaves2', 'twig']; n = 0.5; }
+      else if (t >= T.ASPH && t <= T.WALK) { list = CLUTTER.city; n = 0.35; }
+      else if (t === T.FLOOR_WOOD || t === T.FLOOR_TILE || t === T.RUBBLE) { list = CLUTTER.floor; n = 0.6; }
+      if (!list) continue;
+      if (kind === 'city' && t <= 5 && r() < 0.25) list = CLUTTER.city;
+      let k = Math.floor(n) + (r() < n % 1 ? 1 : 0);
+      while (k-- > 0) {
+        const name = list[Math.floor(r() * list.length)];
+        const b = bl.create((x * TILE + r() * TILE) * R, (y * TILE + r() * TILE) * R, name);
+        b.flipX = r() < 0.5;
+        const fr = b.frame; b.x -= fr.width / 2; b.y -= fr.height * 0.85;
+      }
+    }
   }
 
   // Blend hard tile edges: soft dirt spill around paths, grass tufts creeping over borders.
@@ -242,7 +278,7 @@ export class WorldScene extends Phaser.Scene {
   edgeDeco(tx, ty) {
     const city = this.def.ground === 'city';
     const key = city ? (this.rng() < 0.5 ? 'tree_dead' : 'tree_pine') : (this.rng() < 0.5 ? 'tree_pine' : (this.rng() < 0.5 ? 'tree_oak' : 'tree_oak2'));
-    this.add.image(tx * TILE + (this.rng() - 0.5) * 20, ty * TILE + 40, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(ty * TILE + 40).setTint(0xb8b8b8);
+    (this.edgeTrees = this.edgeTrees || []).push(this.add.image(tx * TILE + (this.rng() - 0.5) * 20, ty * TILE + 40, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(ty * TILE + 40).setTint(0xb8b8b8));
   }
 
   markRect(x, y, w, h, v) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && j >= 0 && i < this.W && j < this.H) this.occ[j * this.W + i] = v; }
@@ -1159,6 +1195,7 @@ export class WorldScene extends Phaser.Scene {
       const nn = this.spawnNode(n.type, n.tx, n.ty, n.tw); nn.key = n.key;
       if (n.key && S.cut[this.mapId]) delete S.cut[this.mapId][n.key];
     }
+    if (this.atmos) this.atmos.refreshLights();
     UI.refresh();
   }
 
@@ -1190,6 +1227,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.updateEnemies(delta, time);
     this.updateOcclusion(delta);
+    this.atmos.update(time, delta);
     if (this.shootHeld) this.shoot();
 
     // action button context

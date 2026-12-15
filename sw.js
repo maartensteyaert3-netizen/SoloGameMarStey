@@ -2,7 +2,7 @@
 const VERSION = 'scrapstead-v5';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css', 'lib/phaser.min.js',
-  'src/main.js', 'src/world.js', 'src/ui.js', 'src/art.js', 'src/state.js',
+  'src/main.js', 'src/world.js', 'src/ui.js', 'src/art.js', 'src/atmos.js', 'src/state.js',
   'src/data/items.js', 'src/data/recipes.js', 'src/data/buildings.js', 'src/data/nodes.js', 'src/data/enemies.js', 'src/data/maps.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

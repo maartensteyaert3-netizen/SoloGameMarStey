@@ -1270,6 +1270,8 @@ export function generateTextures(scene) {
   makeTex(scene, 'dirt_soft', 64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(98,82,60,0.95)'); g.addColorStop(0.5, 'rgba(96,80,58,0.7)'); g.addColorStop(1, 'rgba(90,76,54,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, { finish: false });
   makeTex(scene, 'tuft', 24, 16, c => { for (let k = 0; k < 16; k++) { const x = rr(4, 20), l = rr(4, 11), b = rr(-3, 3); c.strokeStyle = pick(['#3e4a2c', '#4f5e35', '#5a6a3b', '#66733f', '#46542f']); c.lineWidth = rr(0.5, 0.9); c.beginPath(); c.moveTo(x, 15); c.quadraticCurveTo(x + b * 0.3, 15 - l * 0.6, x + b, 15 - l); c.stroke(); } }, { finish: false });
   extraTextures(scene);
+  clutterTextures(scene);
+  atmosTextures(scene);
   makeTex(scene, 'puddle', 70, 34, c => {
     c.save(); c.beginPath(); for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI * 2, r = 1 + rr(-0.12, 0.12); const x = 35 + Math.cos(a) * 30 * r, y = 17 + Math.sin(a) * 12 * r; k ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); c.clip();
     const g = c.createLinearGradient(8, 4, 62, 30); g.addColorStop(0, 'rgba(120,138,150,0.32)'); g.addColorStop(0.45, 'rgba(46,54,60,0.32)'); g.addColorStop(1, 'rgba(24,28,32,0.4)'); c.fillStyle = g; c.fillRect(0, 0, 70, 34);
@@ -1413,4 +1415,79 @@ function extraTextures(scene) {
   makeTex(scene, 'fuselage', 220, 92, drawFuselage, { grain: 0.1 });
   makeTex(scene, 'b_well', 64, 96, drawWell);
   makeTex(scene, 'proj_bullet', 26, 6, c => { c.fillStyle = lin(c, 0, 0, 26, 0, ['rgba(255,220,140,0)', 'rgba(255,230,160,0.7)', '#fff4d0']); c.fillRect(0, 2, 26, 2); }, { finish: false });
+}
+
+// ---------- ground clutter (one atlas, drawn with a fast Blitter) ----------
+// Every frame is drawn with its own soft contact shadow so it sits on the ground.
+export const CLUTTER = {
+  nature: ['grass1', 'grass2', 'grass3', 'grass4', 'fern', 'flowers_w', 'flowers_y', 'leaves', 'leaves2', 'stones', 'twig', 'clover'],
+  dry: ['dry1', 'dry2', 'dry3', 'stones', 'stones2', 'twig', 'leaves2', 'dry1'],
+  city: ['paper', 'paper2', 'bag', 'tire', 'cone', 'glass', 'bricks', 'cans', 'stones2', 'oil', 'weed', 'weed'],
+  floor: ['paper', 'glass', 'plaster', 'plaster2', 'cans', 'leaves'],
+};
+function clumpBlades(c, cx, by, n, h, cols, spread) {
+  for (let k = 0; k < n; k++) { const x = cx + rr(-spread, spread), l = rr(h * 0.45, h), b = rr(-3, 3) + (x - cx) * 0.25;
+    c.strokeStyle = pick(cols); c.lineWidth = rr(0.6, 1.1); c.beginPath(); c.moveTo(x, by); c.quadraticCurveTo(x + b * 0.3, by - l * 0.6, x + b, by - l); c.stroke(); }
+}
+const CLUTTER_DRAW = {
+  grass1: [26, 20, c => { shadow(c, 14, 18, 10, 2.5, 0.35); clumpBlades(c, 13, 18, 34, 16, ['#3e4c2a', '#4f5e35', '#5e6e3c', '#6c7a44', '#7a864c'], 7); }],
+  grass2: [30, 22, c => { shadow(c, 16, 20, 12, 3, 0.35); clumpBlades(c, 15, 20, 44, 19, ['#3a4627', '#4a5831', '#5a6a3a', '#68783f', '#808a50'], 9); }],
+  grass3: [22, 16, c => { shadow(c, 12, 14, 8, 2, 0.3); clumpBlades(c, 11, 14, 22, 11, ['#46542f', '#56663a', '#6a7844', '#7c8450'], 5); }],
+  grass4: [34, 26, c => { shadow(c, 18, 24, 14, 3, 0.35); clumpBlades(c, 17, 24, 50, 23, ['#3a4627', '#4a5831', '#5a6a3a', '#68783f'], 10); for (let k = 0; k < 4; k++) { const x = rr(10, 24), y = rr(4, 10); c.strokeStyle = '#8a8458'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x, 24); c.lineTo(x + rr(-2, 2), y); c.stroke(); ell(c, x, y, 1, 2.2, '#a09a64'); } }],
+  fern: [32, 22, c => { shadow(c, 17, 19, 12, 3, 0.35); for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.42; c.save(); c.translate(16, 19); c.rotate(a + Math.PI / 2); const col = pick(['#3e5a2a', '#4a6a32', '#557638']); c.strokeStyle = col; c.lineWidth = 0.8; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(2, -8, 0, -15); c.stroke(); for (let s = 2; s < 15; s += 1.6) { const w = (15 - s) * 0.35 + 1; ell(c, -w * 0.6, -s, w * 0.6, 0.7, col); ell(c, w * 0.6, -s, w * 0.6, 0.7, shade(col, -12)); } c.restore(); } }],
+  flowers_w: [20, 16, c => { clumpBlades(c, 10, 15, 14, 9, ['#4a5831', '#5a6a3a'], 6); for (let k = 0; k < 6; k++) { const x = rr(3, 17), y = rr(3, 10); for (let p = 0; p < 5; p++) { const a = p / 5 * Math.PI * 2; ell(c, x + Math.cos(a) * 1.2, y + Math.sin(a) * 1.2, 0.9, 0.9, '#e8e4d8'); } ell(c, x, y, 0.6, 0.6, '#d8b040'); } }],
+  flowers_y: [20, 16, c => { clumpBlades(c, 10, 15, 14, 9, ['#4a5831', '#5a6a3a'], 6); for (let k = 0; k < 7; k++) { const x = rr(3, 17), y = rr(3, 11); ell(c, x + 0.3, y + 0.4, 1.4, 1.4, 'rgba(0,0,0,0.25)'); ell(c, x, y, 1.4, 1.4, pick(['#d8b830', '#e0c040', '#c89a28'])); ell(c, x - 0.4, y - 0.4, 0.5, 0.5, '#f8e8a0'); } }],
+  clover: [24, 14, c => { for (let k = 0; k < 16; k++) { const x = rr(3, 21), y = rr(3, 11), col = pick(['#4a6a32', '#557638', '#3e5a2a']); for (let p = 0; p < 3; p++) { const a = p / 3 * Math.PI * 2 + 0.3; ell(c, x + Math.cos(a) * 1.3, y + Math.sin(a) * 1.1, 1.2, 1, col); } } }],
+  leaves: [30, 20, c => { for (let k = 0; k < 14; k++) { c.save(); c.translate(rr(4, 26), rr(4, 16)); c.rotate(rr(0, 6.3)); const col = pick(['#8a6a2c', '#a0782e', '#6a4a22', '#7a3a1e', '#9a8a3a']); ell(c, 0.6, 0.8, 2.8, 1.4, 'rgba(0,0,0,0.25)'); ell(c, 0, 0, 2.8, 1.4, col); c.strokeStyle = rgba(shade(col, -30), 0.8); c.lineWidth = 0.3; c.beginPath(); c.moveTo(-2.6, 0); c.lineTo(2.6, 0); c.stroke(); c.restore(); } }],
+  leaves2: [26, 18, c => { for (let k = 0; k < 9; k++) { c.save(); c.translate(rr(4, 22), rr(4, 14)); c.rotate(rr(0, 6.3)); const col = pick(['#6a5a2a', '#5a4a22', '#7a6a3a']); ell(c, 0, 0, 2.4, 1.2, col); c.restore(); } }],
+  stones: [22, 14, c => { for (let k = 0; k < 5; k++) { const x = rr(4, 18), y = rr(5, 11), r = rr(1.2, 3); const col = pick(['#7a766c', '#8a867a', '#6a665c']); shadow(c, x + 0.5, y + r * 0.5, r * 1.1, r * 0.5, 0.4); c.fillStyle = lin(c, x - r, y - r, x + r, y + r, [shade(col, 26), col, shade(col, -30)]); c.beginPath(); c.ellipse(x, y, r, r * 0.75, 0, 0, Math.PI * 2); c.fill(); } }],
+  stones2: [26, 16, c => { for (let k = 0; k < 9; k++) { const x = rr(3, 23), y = rr(4, 13), r = rr(0.8, 2.2); const col = pick(['#6a665c', '#7a766c', '#5a564e']); c.fillStyle = lin(c, x - r, y - r, x + r, y + r, [shade(col, 26), col, shade(col, -30)]); c.beginPath(); c.ellipse(x, y, r, r * 0.75, 0, 0, Math.PI * 2); c.fill(); } }],
+  twig: [36, 14, c => { shadow(c, 19, 9, 14, 2, 0.3); c.strokeStyle = lin(c, 0, 4, 0, 10, ['#6a5238', '#3e2e1e']); c.lineCap = 'round'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(4, 9); c.quadraticCurveTo(18, 5, 32, 8); c.stroke(); c.lineWidth = 0.9; c.beginPath(); c.moveTo(14, 7); c.lineTo(19, 2); c.moveTo(24, 7); c.lineTo(28, 11); c.stroke(); }],
+  bone: [20, 10, c => { c.fillStyle = '#d8d0b8'; c.fillRect(5, 4, 10, 2); for (const x of [4, 16]) { ell(c, x, 4, 1.6, 1.4, '#e0d8c0'); ell(c, x, 6.4, 1.6, 1.4, '#c8c0a8'); } }],
+  dry1: [26, 20, c => { shadow(c, 14, 18, 10, 2.5, 0.3); clumpBlades(c, 13, 18, 30, 15, ['#7c7450', '#8e845c', '#6a6040', '#a09464'], 7); }],
+  dry2: [30, 22, c => { shadow(c, 16, 20, 12, 3, 0.3); clumpBlades(c, 15, 20, 38, 18, ['#6e6844', '#857c56', '#9a8e62', '#5a5636'], 9); }],
+  dry3: [22, 14, c => { clumpBlades(c, 11, 13, 16, 9, ['#857c56', '#9a8e62', '#6a6040'], 6); }],
+  paper: [16, 12, c => { c.save(); c.translate(8, 6); c.rotate(rr(-0.5, 0.5)); c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(-4.5, -3, 10, 7); c.fillStyle = '#d8d0bc'; c.fillRect(-5, -3.5, 10, 7); c.fillStyle = 'rgba(60,50,40,0.35)'; for (let y = -2; y < 3; y += 1.4) c.fillRect(-4, y, rr(5, 8), 0.4); c.restore(); }],
+  paper2: [18, 12, c => { c.fillStyle = '#a8a090'; poly(c, [[3, 5], [12, 2], [15, 8], [6, 10]], '#c8bca4'); poly(c, [[6, 10], [12, 7], [15, 8]], '#9a907c'); }],
+  bag: [26, 20, c => { shadow(c, 14, 17, 10, 3, 0.45); c.fillStyle = lin(c, 4, 4, 22, 18, ['#3a3e42', '#22262a', '#121416']); c.beginPath(); c.moveTo(5, 16); c.quadraticCurveTo(2, 8, 9, 5); c.lineTo(12, 2); c.lineTo(15, 5); c.quadraticCurveTo(23, 7, 21, 16); c.closePath(); c.fill(); c.strokeStyle = 'rgba(200,210,220,0.25)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(7, 8); c.quadraticCurveTo(10, 10, 9, 14); c.stroke(); }],
+  tire: [26, 16, c => { shadow(c, 14, 10, 11, 5, 0.4); ell(c, 13, 8, 11, 6, '#141414'); ell(c, 13, 7.6, 10, 5.2, '#222'); ell(c, 13, 8, 5, 2.6, '#3a3a3a'); ell(c, 13, 8.2, 3.6, 1.8, '#18181a'); c.strokeStyle = 'rgba(120,120,120,0.3)'; c.lineWidth = 0.4; c.beginPath(); c.ellipse(13, 7.6, 8, 4.2, 0, Math.PI, Math.PI * 1.8); c.stroke(); }],
+  cone: [14, 20, c => { shadow(c, 8, 18, 6, 2, 0.4); c.fillStyle = '#2a2a2a'; c.fillRect(2, 16, 10, 2.4); c.fillStyle = lin(c, 3, 0, 11, 0, ['#e07a3a', '#c85a22', '#8a3a14']); poly(c, [[7, 2], [11, 16], [3, 16]], c.fillStyle); c.fillStyle = 'rgba(230,230,220,0.85)'; poly(c, [[5.4, 8], [8.6, 8], [9.2, 10.6], [4.8, 10.6]], c.fillStyle); }],
+  glass: [18, 12, c => { for (let k = 0; k < 8; k++) { const x = rr(3, 15), y = rr(3, 9); poly(c, [[x, y], [x + rr(1, 3), y + rr(-1, 1)], [x + rr(0, 2), y + rr(1, 2.5)]], pick(['rgba(180,210,220,0.6)', 'rgba(120,170,140,0.6)', 'rgba(220,235,240,0.7)'])); } }],
+  bricks: [30, 18, c => { for (let k = 0; k < 6; k++) { const x = rr(3, 22), y = rr(4, 13); c.save(); c.translate(x, y); c.rotate(rr(-0.6, 0.6)); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-3, -1, 7, 3.6); const col = pick(['#8a4a3a', '#7a4232', '#9a5a46']); c.fillStyle = lin(c, 0, -1.6, 0, 2, [shade(col, 16), col, shade(col, -20)]); c.fillRect(-3.5, -1.8, 7, 3.4); c.restore(); } }],
+  cans: [20, 12, c => { for (let k = 0; k < 3; k++) { const x = rr(4, 15), y = rr(4, 9); c.save(); c.translate(x, y); c.rotate(rr(0, 6.3)); c.fillStyle = lin(c, 0, -1.5, 0, 1.5, ['#c8ccd0', pick(['#a03a2a', '#3a6a9a', '#8a8a3a']), '#5a5e62']); c.fillRect(-2.5, -1.5, 5, 3); ell(c, 2.5, 0, 0.6, 1.5, '#9aa0a6'); c.restore(); } }],
+  oil: [40, 20, c => { const g = c.createRadialGradient(20, 10, 1, 20, 10, 16); g.addColorStop(0, 'rgba(14,14,16,0.6)'); g.addColorStop(0.6, 'rgba(20,20,24,0.4)'); g.addColorStop(1, 'rgba(20,20,24,0)'); c.save(); c.scale(1, 0.55); c.fillStyle = g; c.beginPath(); c.arc(20, 18, 17, 0, Math.PI * 2); c.fill(); c.restore(); ell(c, 16, 8, 5, 1, 'rgba(120,90,160,0.18)'); }],
+  weed: [18, 16, c => { clumpBlades(c, 9, 15, 14, 12, ['#4f5e35', '#5e6c3c', '#6a7444'], 4); }],
+  plaster: [24, 14, c => { for (let k = 0; k < 7; k++) { const x = rr(3, 19), y = rr(3, 10), s = rr(1.5, 4); poly(c, [[x + 0.6, y + 0.8], [x + s + 0.6, y + 0.4], [x + s * 0.7 + 0.6, y + s * 0.7 + 0.8]], 'rgba(0,0,0,0.3)'); poly(c, [[x, y], [x + s, y - 0.4], [x + s * 0.7, y + s * 0.7]], pick(['#c8c0b0', '#b0a898', '#d8d0c0'])); } speckle(c, 2, 2, 20, 10, 30, ['#c8c0b0', '#9a9488'], [0.4, 0.9]); }],
+  plaster2: [30, 18, c => { stains(c, 3, 3, 24, 12, 5, '#2a2620', [0.2, 0.35], [3, 6]); for (let k = 0; k < 4; k++) { c.save(); c.translate(rr(6, 24), rr(5, 13)); c.rotate(rr(0, 3)); woodPlank(c, -6, -1, 12, 2.4, pick(['#6a5038', '#7a5a3a'])); c.restore(); } }],
+};
+export function clutterTextures(scene) {
+  seed = 7001;
+  const names = Object.keys(CLUTTER_DRAW); let x = 0; const pos = {};
+  const H = Math.max(...names.map(n => CLUTTER_DRAW[n][1]));
+  for (const n of names) { pos[n] = x; x += CLUTTER_DRAW[n][0] + 2; }
+  const tex = makeTex(scene, 'clutter', x, H, c => { for (const n of names) { const [w, h, fn] = CLUTTER_DRAW[n]; c.save(); c.translate(pos[n], H - h); fn(c, w, h); c.restore(); } }, { grain: 0.08, light: 0.06 });
+  for (const n of names) { const [w, h] = CLUTTER_DRAW[n]; tex.add(n, 0, Math.round(pos[n] * R), Math.round((H - h) * R), w * R, h * R); }
+  // large-scale ground colour variation for a map (one stretched image instead of many blotches)
+}
+// One low-res noise image stretched over the whole map: gentle light/dark and green/yellow variation.
+export function macroTexture(scene, key, W, H, seedv, kind) {
+  if (scene.textures.exists(key)) return key;
+  const cw = W * 2, ch = H * 2; const t = scene.textures.createCanvas(key, cw, ch); const c = t.getContext();
+  const id = c.createImageData(cw, ch), d = id.data;
+  const cols = kind === 'dry' ? [[150, 136, 90], [70, 62, 40]] : kind === 'city' ? [[130, 126, 100], [40, 44, 34]] : [[150, 160, 90], [30, 44, 22]];
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const n = vnoise(x, y, 9, seedv) * 0.6 + vnoise(x, y, 3.5, seedv + 3) * 0.4; const k = (y * cw + x) * 4;
+    const v = (n - 0.5) * 2; const col = v > 0 ? cols[0] : cols[1];
+    d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = Math.min(255, Math.abs(v) * 120);
+  }
+  c.putImageData(id, 0, 0); t.refresh(); return key;
+}
+// textures for the atmosphere (light brush, particles, fog)
+export function atmosTextures(scene) {
+  const t = scene.textures.createCanvas('lightmask', 128, 128); const c = t.getContext();
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.85)'); g.addColorStop(0.7, 'rgba(255,255,255,0.3)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128); t.refresh();
+  makeTex(scene, 'leafp', 8, 5, c => { ell(c, 4, 2.5, 3.6, 1.8, '#8a6a2c'); c.strokeStyle = '#5a4220'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(0.6, 2.5); c.lineTo(7.4, 2.5); c.stroke(); }, { finish: false });
+  makeTex(scene, 'dustp', 4, 4, c => { const g = c.createRadialGradient(2, 2, 0, 2, 2, 2); g.addColorStop(0, 'rgba(230,220,200,0.9)'); g.addColorStop(1, 'rgba(230,220,200,0)'); c.fillStyle = g; c.fillRect(0, 0, 4, 4); }, { finish: false });
+  makeTex(scene, 'fogcloud', 160, 80, c => { for (let k = 0; k < 14; k++) { const x = rr(30, 130), y = rr(25, 55), r = rr(16, 34); const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(225,230,228,0.35)'); g.addColorStop(1, 'rgba(225,230,228,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } }, { finish: false });
 }
