@@ -1,5 +1,5 @@
 // The world scene: builds a map from data, runs the player, nodes, zombies and base.
-import { R, TILE, T, generateTextures, wallTex, doorTex, CLUTTER, macroTexture } from './art.js';
+import { R, TILE, T, generateTextures, wallTex, doorTex, CLUTTER, macroTexture, roofTexture } from './art.js';
 import { ITEMS } from './data/items.js';
 import { Atmosphere } from './atmos.js';
 import { NODES } from './data/nodes.js';
@@ -52,7 +52,7 @@ export class WorldScene extends Phaser.Scene {
     this.rng = mulberry(this.def.seed);
     this.drng = mulberry(this.def.seed + 991); // decoration only, so it never shifts the map layout
     this.occ = new Uint8Array(W * H);
-    this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
+    this.occluders = []; this.roofs = []; this.houseRects = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
     this.placing = null; this.dead = false; this.edgeTrees = []; this.sneak = false; this.drops = []; this.horde = null;
     this.nextDrop = this.def.safe ? Infinity : Date.now() + (DROP_EVERY[0] + Math.random() * (DROP_EVERY[1] - DROP_EVERY[0])) * 1000;
@@ -189,6 +189,7 @@ export class WorldScene extends Phaser.Scene {
     this.softenGround(g);
     this.addMacro();
     this.addClutter(g);
+    this.addRoofs();
 
     // exit sign
     this.add.image(this.sign.x, this.sign.y, 'sign').setOrigin(0.5, 1).setScale(1 / R).setDepth(this.sign.y);
@@ -319,9 +320,30 @@ export class WorldScene extends Phaser.Scene {
         this.spawnNode(rng() < 0.7 ? 'crate' : 'barrel', i, j);
       }
       for (let k = 0; k < 3; k++) this.add.image((x + rng() * w) * TILE, (y + rng() * h) * TILE, 'debris').setScale(1 / R).setDepth(-5);
+      this.houseRects.push({ x, y, w, h, style });
       return true;
     }
     return false;
+  }
+
+  // roofs over generated houses; they fade away while you are inside or right behind them
+  addRoofs() {
+    this.houseRects.forEach((hr, i) => {
+      const sd = (this.def.seed | 0) % 100000; const key = roofTexture(this, 'roof_' + this.mapId + '_' + sd + '_' + i, hr.w, hr.h, hr.style, sd * 31 + i * 7 + 1);
+      const img = this.add.image(hr.x * TILE - 8, hr.y * TILE - 48 - 26, key).setOrigin(0, 0).setDepth((hr.y + hr.h) * TILE + 2);
+      img.hr = hr; this.roofs.push(img);
+    });
+  }
+  updateRoofs(dt) {
+    if (!this.roofs.length) return;
+    const px = this.player.z.x, py = this.player.z.y, k = Math.min(1, dt / 120);
+    for (const img of this.roofs) {
+      const hr = img.hr, x0 = hr.x * TILE, x1 = (hr.x + hr.w) * TILE, y0 = hr.y * TILE, y1 = (hr.y + hr.h) * TILE;
+      let target = 1;
+      if (px > x0 + 6 && px < x1 - 6 && py > y0 + 6 && py < y1 - 2) target = 0; // inside
+      else if (px > x0 - 20 && px < x1 + 20 && py > y0 - 80 && py <= y0 + 6) target = 0.35; // behind it
+      if (img.alpha !== target) img.alpha = Math.abs(target - img.alpha) < 0.02 ? target : img.alpha + (target - img.alpha) * k;
+    }
   }
 
   addWall(tx, ty, key) {
@@ -1226,7 +1248,7 @@ export class WorldScene extends Phaser.Scene {
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
 
     this.updateEnemies(delta, time);
-    this.updateOcclusion(delta);
+    this.updateOcclusion(delta); this.updateRoofs(delta);
     this.atmos.update(time, delta);
     if (this.shootHeld) this.shoot();
 

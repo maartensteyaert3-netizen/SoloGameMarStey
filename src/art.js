@@ -83,9 +83,10 @@ function finish(c, grain = 0.09, light = 0.1, s = 7) {
 }
 
 function makeTex(scene, key, w, h, draw, opt = {}) {
-  const t = scene.textures.createCanvas(key, Math.ceil(w * R), Math.ceil(h * R));
+  const k = R * (opt.scale || 1); // opt.scale draws the texture bigger at the same detail (shown at 1/R)
+  const t = scene.textures.createCanvas(key, Math.ceil(w * k), Math.ceil(h * k));
   const c = t.getContext();
-  c.save(); c.scale(R, R); draw(c, w, h); c.restore();
+  c.save(); c.scale(k, k); draw(c, w, h); c.restore();
   if (opt.finish !== false) finish(c, opt.grain ?? 0.09, opt.light ?? 0.1, opt.seed ?? (key.length * 31 + 7));
   t.refresh();
   return t;
@@ -1071,10 +1072,10 @@ export function generateTextures(scene) {
   for (const [k, o] of Object.entries(CHARS)) for (let f = 0; f < 3; f++) { seed = 77 + k.length; makeTex(scene, k + f, CHAR_W, CHAR_H, c => drawPerson(c, f, o), { seed: 5 + k.length }); }
 
   seed = 1300;
-  makeTex(scene, 'tree_oak', 96, 120, (c, w, h) => drawOak(c, w, h, 0));
-  makeTex(scene, 'tree_oak2', 96, 120, (c, w, h) => drawOak(c, w, h, 1));
-  makeTex(scene, 'tree_pine', 80, 130, drawPine);
-  makeTex(scene, 'tree_dead', 70, 100, drawDeadTree);
+  makeTex(scene, 'tree_oak', 96, 120, (c, w, h) => drawOak(c, w, h, 0), { scale: 1.45 });
+  makeTex(scene, 'tree_oak2', 96, 120, (c, w, h) => drawOak(c, w, h, 1), { scale: 1.45 });
+  makeTex(scene, 'tree_pine', 80, 130, drawPine, { scale: 1.5 });
+  makeTex(scene, 'tree_dead', 70, 100, drawDeadTree, { scale: 1.4 });
   makeTex(scene, 'rock', 76, 52, (c, w, h) => drawRock(c, w, h, 0), { grain: 0.14 });
   makeTex(scene, 'rock2', 76, 52, (c, w, h) => drawRock(c, w, h, 1), { grain: 0.14 });
   makeTex(scene, 'bush', 52, 42, (c, w, h) => drawBush(c, w, h, true));
@@ -1103,9 +1104,9 @@ export function generateTextures(scene) {
   makeTex(scene, 'b_scaffold', 64, 64, (c, w, h) => drawBuildingTex(c, 'b_scaffold', w, h), { finish: false });
   makeTex(scene, 'sign', 60, 70, drawSign);
   makeTex(scene, 'ore', 76, 52, (c, w, h) => { drawRock(c, w, h, 1); for (let k = 0; k < 10; k++) { const x = rr(16, w - 16), y = rr(16, h - 18); c.strokeStyle = pick(['#b0683a', '#c8783a', '#8a4a2a']); c.lineWidth = rr(1, 2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + rr(-5, 5), y + rr(-3, 3)); c.stroke(); ell(c, x, y, rr(1.2, 2.4), rr(1, 1.8), pick(['#c8783a', '#d8904a'])); } stains(c, 12, 14, w - 24, h - 28, 6, '#a0501e', [0.25, 0.45], [2, 5]); }, { grain: 0.14 });
-  makeTex(scene, 'tree_bigoak', 132, 150, drawBigOak);
-  makeTex(scene, 'tree_ironwood', 96, 150, drawIronwood, { grain: 0.1 });
-  makeTex(scene, 'coal', 76, 52, (c, w, h) => { drawRock(c, w, h, 0); c.fillStyle = 'rgba(30,30,32,0.25)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(20,20,22,0.25)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
+  makeTex(scene, 'tree_bigoak', 132, 150, drawBigOak, { scale: 1.3 });
+  makeTex(scene, 'tree_ironwood', 96, 150, drawIronwood, { grain: 0.1, scale: 1.3 });
+  makeTex(scene, 'coal', 76, 52, (c, w, h) => { drawRock(c, w, h, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(30,30,32,0.25)'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(20,20,22,0.25)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
     for (let k = 0; k < 5; k++) { const x = rr(14, w - 24), y = rr(18, h - 20); c.fillStyle = '#141416'; poly(c, [[x, y], [x + rr(8, 16), y - rr(1, 3)], [x + rr(10, 18), y + rr(2, 4)], [x + 2, y + rr(3, 5)]], '#141416'); for (let g = 0; g < 3; g++) ell(c, x + rr(2, 12), y + rr(0, 3), 0.5, 0.5, 'rgba(220,220,230,0.8)'); } }, { grain: 0.14 });
   makeTex(scene, 'rock_ti', 76, 52, (c, w, h) => { drawRock(c, w, h, 1); c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(80,110,150,0.32)'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
     for (let k = 0; k < 16; k++) { const x = rr(14, w - 16), y = rr(14, h - 18); c.strokeStyle = pick(['#c8d4e0', '#9aa8b8', '#e0e8f0']); c.lineWidth = rr(0.8, 1.6); c.beginPath(); c.moveTo(x, y); c.lineTo(x + rr(-6, 6), y + rr(-3, 3)); c.stroke(); ell(c, x, y, rr(1, 2), rr(0.8, 1.5), pick(['#dde6ee', '#b0bccc'])); } }, { grain: 0.14 });
@@ -1490,4 +1491,109 @@ export function atmosTextures(scene) {
   makeTex(scene, 'leafp', 8, 5, c => { ell(c, 4, 2.5, 3.6, 1.8, '#8a6a2c'); c.strokeStyle = '#5a4220'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(0.6, 2.5); c.lineTo(7.4, 2.5); c.stroke(); }, { finish: false });
   makeTex(scene, 'dustp', 4, 4, c => { const g = c.createRadialGradient(2, 2, 0, 2, 2, 2); g.addColorStop(0, 'rgba(230,220,200,0.9)'); g.addColorStop(1, 'rgba(230,220,200,0)'); c.fillStyle = g; c.fillRect(0, 0, 4, 4); }, { finish: false });
   makeTex(scene, 'fogcloud', 160, 80, c => { for (let k = 0; k < 14; k++) { const x = rr(30, 130), y = rr(25, 55), r = rr(16, 34); const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(225,230,228,0.35)'); g.addColorStop(1, 'rgba(225,230,228,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); } }, { finish: false });
+}
+
+// Roof for a generated house: wTiles x hTiles footprint, drawn at 1x (roofs are big, so
+// they are kept cheap). Pitched tile roof for brick, plank roof for cabins, flat concrete
+// slab with clutter for concrete blocks. Collapsed holes are cut fully transparent so you
+// can glimpse the rooms below. Same light rules: light from the upper left, no outlines.
+export function roofTexture(scene, key, wT, hT, style, sv) {
+  if (scene.textures.exists(key)) return key;
+  let s = (sv * 9301 + 49297) % 233280 || 1; const q = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const rq = (a, b) => a + q() * (b - a);
+  const OV = 8, W = wT * 64 + OV * 2, H = hT * 64 + OV * 2 + 10; // overhang + front fascia
+  const t = scene.textures.createCanvas(key, W, H); const c = t.getContext();
+  const x0 = 0, y0 = 0, x1 = W, y1 = H - 10;
+  // soft drop shadow under the eaves (lower right)
+  c.fillStyle = 'rgba(0,0,0,0.28)'; c.fillRect(x0 + 6, y1 - 2, W - 6, 12);
+  if (style === 'concrete') {
+    // flat slab with a parapet
+    c.fillStyle = lin(c, 0, 0, W, H, ['#8d887d', '#7a756b', '#6a655c']); c.fillRect(x0, y0, W, y1);
+    for (let k = 0; k < 900; k++) { c.fillStyle = `rgba(${q() < 0.5 ? '40,38,34' : '190,185,172'},${rq(0.05, 0.18)})`; c.fillRect(rq(0, W), rq(0, y1), rq(1, 3), rq(1, 3)); }
+    for (let k = 0; k < 8; k++) { const x = rq(20, W - 20), y = rq(20, y1 - 20), r = rq(10, 40); const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(40,44,40,0.28)'); g.addColorStop(1, 'rgba(40,44,40,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+    // seams
+    c.strokeStyle = 'rgba(40,38,34,0.25)'; c.lineWidth = 1; for (let x = 64 + OV; x < W - 10; x += 64 * 2) { c.beginPath(); c.moveTo(x, 8); c.lineTo(x, y1 - 8); c.stroke(); }
+    // parapet: light top/left edge, dark bottom/right edge
+    c.fillStyle = '#a19c90'; c.fillRect(0, 0, W, 7); c.fillRect(0, 0, 7, y1);
+    c.fillStyle = '#5a564e'; c.fillRect(0, y1 - 7, W, 7); c.fillRect(W - 7, 0, 7, y1);
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(7, 7, W - 14, 4); c.fillRect(7, 7, 4, y1 - 14);
+    // rooftop clutter: AC units, vents, a water tank, puddles
+    const n = Math.max(1, Math.floor(wT * hT / 14));
+    for (let k = 0; k < n; k++) {
+      const x = rq(24, W - 70), y = rq(24, y1 - 60), kind = q();
+      if (kind < 0.45) { // AC unit
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x + 5, y + 6, 38, 30);
+        c.fillStyle = lin(c, x, y, x + 38, y + 30, ['#b9b8b0', '#8e8d86']); c.fillRect(x, y, 38, 30);
+        const g = c.createRadialGradient(x + 19, y + 15, 2, x + 19, y + 15, 12); g.addColorStop(0, '#333'); g.addColorStop(1, '#55544f'); c.fillStyle = g; c.beginPath(); c.arc(x + 19, y + 15, 11, 0, 7); c.fill();
+        c.strokeStyle = 'rgba(200,200,190,0.5)'; c.beginPath(); c.moveTo(x + 9, y + 15); c.lineTo(x + 29, y + 15); c.moveTo(x + 19, y + 5); c.lineTo(x + 19, y + 25); c.stroke();
+      } else if (kind < 0.75) { // vent pipes
+        for (let v = 0; v < 2; v++) { const vx = x + v * 18; c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.arc(vx + 4, vy(y) + 4, 7, 0, 7); c.fill(); c.fillStyle = lin(c, vx - 6, 0, vx + 6, 0, ['#9a9a94', '#6a6a64']); c.beginPath(); c.arc(vx, vy(y), 6.5, 0, 7); c.fill(); c.fillStyle = '#2a2a28'; c.beginPath(); c.arc(vx, vy(y), 3.5, 0, 7); c.fill(); }
+      } else { // puddle
+        const g = c.createRadialGradient(x + 20, y + 12, 1, x + 20, y + 12, 26); g.addColorStop(0, 'rgba(70,82,90,0.55)'); g.addColorStop(0.7, 'rgba(70,82,90,0.35)'); g.addColorStop(1, 'rgba(70,82,90,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(x + 20, y + 12, 26, 14, 0, 0, 7); c.fill();
+      }
+    }
+    // fascia (front face of the slab)
+    c.fillStyle = lin(c, 0, y1, 0, H, ['#6a665d', '#4a463f']); c.fillRect(0, y1, W, 10);
+  } else {
+    // pitched roof, ridge running left-right. Top half catches the light, bottom half in shade.
+    const brick = style !== 'cabin';
+    const mid = Math.round(y1 * 0.46);
+    if (brick) {
+      // clay tiles: rows run along the ridge, each tile lit on top and shaded at its lower lip
+      const base = ['#7e4636', '#70402f', '#86503c', '#5e3628'], row = 12, cw = 15;
+      for (let y = 0; y < y1; y += row) {
+        const top = y < mid, off = (Math.floor(y / row) % 2) * cw / 2;
+        for (let x = -cw; x < W; x += cw) {
+          const col = shade(base[Math.floor(q() * 4)], (top ? 10 : -16) + rq(-6, 6));
+          c.fillStyle = lin(c, 0, y, 0, y + row, [shade(col, top ? 14 : 6), col, shade(col, -22)]);
+          rrect(c, x + off + 0.5, y, cw - 1, row + 1, 4); c.fill();
+        }
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, y + row - 1, W, 1.5);
+      }
+    } else {
+      // cabin: weathered boards running down the slope, a few tin patches
+      for (let x = 0; x < W; x += 0) {
+        const bw = rq(10, 16), col = pick3(['#6e5a44', '#62503c', '#57462f', '#75604a']);
+        for (const [ya, yb, lit] of [[0, mid, 10], [mid, y1, -14]]) {
+          c.fillStyle = lin(c, x, 0, x + bw, 0, [shade(col, lit + 8), shade(col, lit), shade(col, lit - 12)]); c.fillRect(x, ya, bw - 1, yb - ya);
+          c.fillStyle = 'rgba(30,20,12,0.35)'; for (let k = 0; k < 3; k++) c.fillRect(x + rq(2, bw - 3), ya + rq(0, yb - ya), 0.8, rq(8, 30));
+        }
+        x += bw;
+      }
+      for (let k = 0; k < 2; k++) { const px = rq(10, W - 60), py = rq(4, y1 - 50), pw = rq(36, 56), ph = rq(28, 44);
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(px + 3, py + 4, pw, ph);
+        for (let xx = 0; xx < pw; xx += 4) { c.fillStyle = xx % 8 ? '#7a776e' : '#9a968a'; c.fillRect(px + xx, py, 4, ph); }
+        c.fillStyle = 'rgba(140,70,30,0.35)'; c.fillRect(px, py + ph * 0.6, pw, ph * 0.4); }
+    }
+    function pick3(a) { return a[Math.floor(q() * a.length)]; }
+    // broad light: ridge brightest, eaves darkest
+    c.fillStyle = lin(c, 0, 0, 0, y1, ['rgba(0,0,0,0.12)', 'rgba(255,240,220,0.06)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.25)']); c.fillRect(0, 0, W, y1);
+    // weathering: moss and dark water streaks
+    for (let k = 0; k < 14; k++) { const x = rq(0, W), y = rq(0, y1), r = rq(8, 26); const g = c.createRadialGradient(x, y, 0, x, y, r); const col = q() < 0.5 ? '70,90,50' : '30,28,24'; g.addColorStop(0, `rgba(${col},0.35)`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+    // ridge cap
+    c.fillStyle = lin(c, 0, mid - 5, 0, mid + 5, [brick ? '#8a5a48' : '#7a6450', brick ? '#4a2a22' : '#3e3024']); c.fillRect(0, mid - 4, W, 8);
+    c.fillStyle = 'rgba(255,230,200,0.18)'; c.fillRect(0, mid - 4, W, 2);
+    // a brick chimney on some roofs
+    if (brick && q() < 0.7) { const cx = rq(30, W - 50), cy = mid - rq(30, 50); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(cx + 6, cy + 8, 26, 30); c.fillStyle = '#7a4a3a'; c.fillRect(cx, cy, 24, 30); c.fillStyle = '#93604c'; c.fillRect(cx, cy, 24, 6); c.fillStyle = '#2a201c'; c.fillRect(cx + 5, cy + 1, 14, 4); }
+    // gutter along the front
+    c.fillStyle = lin(c, 0, y1, 0, H, ['#5a5650', '#36332e']); c.fillRect(0, y1, W, 6);
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, y1 + 6, W, 4);
+  }
+  function vy(y) { return y + 6; }
+  // collapsed holes: jagged transparent gaps with a dark rim and broken edges
+  const holes = q() < 0.85 ? 1 + Math.floor(q() * 2.2) : 0;
+  for (let k = 0; k < holes; k++) {
+    const hx = rq(W * 0.2, W * 0.8), hy = rq(y1 * 0.25, y1 * 0.75), rx = rq(22, Math.min(70, W * 0.22)), ry = rq(16, Math.min(50, y1 * 0.22));
+    const pts = []; for (let a = 0; a < 14; a++) { const an = a / 14 * Math.PI * 2, f = rq(0.65, 1.15); pts.push([hx + Math.cos(an) * rx * f, hy + Math.sin(an) * ry * f]); }
+    // charred / broken rim
+    c.save(); c.translate(hx, hy); c.scale(1.18, 1.22); c.translate(-hx, -hy); poly(c, pts, 'rgba(30,24,20,0.55)'); c.restore();
+    // broken rafters poking out
+    c.strokeStyle = '#3a2c20'; c.lineWidth = 4; for (let b = 0; b < 3; b++) { const yy = hy - ry * 0.6 + b * ry * 0.6; c.beginPath(); c.moveTo(hx - rx * 1.1, yy); c.lineTo(hx - rx * rq(0.1, 0.6), yy + rq(-4, 4)); c.stroke(); }
+    c.globalCompositeOperation = 'destination-out'; poly(c, pts, '#000'); c.globalCompositeOperation = 'source-over';
+  }
+  // grain
+  const id = c.getImageData(0, 0, W, H), d = id.data;
+  for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const n = (q() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  c.putImageData(id, 0, 0); t.refresh();
+  return key;
 }
