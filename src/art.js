@@ -218,6 +218,89 @@ function drawTile(c, i) {
 // A person in a grounded, realistic style: about 7 heads tall, muted clothes, soft shading.
 // Canvas 56 x 88, feet at y = 83. f: 0 idle, 1 step A, 2 step B.
 export const CHAR_W = 56, CHAR_H = 88;
+// Back and side views of a person (side faces right; flip for left). Same proportions,
+// palette and light as drawPerson so the three views read as one character.
+function drawPersonDir(c, f, o, dir) {
+  const cx = 28, fy = 83, bw = o.bulk || 1;
+  const step = f === 1 ? 1 : f === 2 ? -1 : 0;
+  shadow(c, cx + 2, fy, (dir === 's' ? 12 : 15) * bw, 4.5, 0.5);
+  const pantsG = (x, d = 0) => lin(c, x - 4, 0, x + 4, 0, [shade(o.pants, 14 + d), shade(o.pants, d), shade(o.pants, -28 + d)]);
+  const leg = (x, lift, d = 0, boot = 1) => {
+    c.fillStyle = pantsG(x, d); rrect(c, x - 3.8 * bw, fy - 34, 7.6 * bw, 31 - Math.max(0, lift), 3); c.fill();
+    c.fillStyle = lin(c, 0, fy - 6 - lift, 0, fy + 1 - lift, [shade(o.boots, 16 + d), shade(o.boots, d), shade(o.boots, -18 + d)]);
+    rrect(c, x - 4.6 * bw + (boot > 1 ? 1.5 : 0), fy - 6.5 - Math.max(0, lift), (9.4 + (boot > 1 ? 2 : 0)) * bw, 7, 2.6); c.fill();
+  };
+  const arm = (ax, ay, ang, len, sleeve, d = 0) => {
+    c.save(); c.translate(ax, ay); c.rotate(ang);
+    c.fillStyle = lin(c, -3.6, 0, 3.6, 0, [shade(sleeve, 12 + d), shade(sleeve, d), shade(sleeve, -28 + d)]); rrect(c, -3.6 * bw, 0, 7.2 * bw, len, 3.4); c.fill();
+    c.fillStyle = lin(c, 0, len - 1, 0, len + 7, [shade(o.skin, d), shade(o.skin, -34 + d)]); rrect(c, -3, len - 1.5, 6, 7.5, 3); c.fill();
+    c.restore();
+  };
+  const sleeve = o.sleeve || o.top, hy = fy - 76.5;
+  if (dir === 'b') {
+    leg(cx - 4.4 * bw, step > 0 ? 2.2 : 0); leg(cx + 4.4 * bw, step < 0 ? 2.2 : 0);
+    if (o.zombie) { arm(cx - 9 * bw, fy - 60, Math.PI - 0.35, 10, sleeve, -14); arm(cx + 9 * bw, fy - 60, Math.PI + 0.35, 10, sleeve, -14); }
+    const tw = 23 * bw, tx = cx - tw / 2;
+    c.fillStyle = lin(c, tx, fy - 66, tx + tw, fy - 34, [shade(o.top, 10), shade(o.top, -6), shade(o.top, -36)]);
+    rrect(c, tx, fy - 66, tw, 33, 5.5); c.fill();
+    c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(cx - 0.5, fy - 62, 1, 26);
+    if (o.vest) { c.fillStyle = lin(c, tx, 0, tx + tw, 0, [shade(o.vest, 8), shade(o.vest, -30)]); rrect(c, tx + 1.5, fy - 63, tw - 3, 24, 4); c.fill(); }
+    c.fillStyle = '#251d15'; c.fillRect(tx, fy - 36, tw, 3);
+    if (o.zombie) stains(c, tx, fy - 64, tw, 30, 6, '#4a120e', [0.3, 0.55], [1.5, 4]);
+    if (!o.zombie) { const sw = step * 0.22; arm(cx - 12.2 * bw, fy - 63, 0.1 - sw, 24, sleeve); arm(cx + 12.2 * bw, fy - 63, -0.1 + sw, 24, sleeve); }
+    if (o.pack) { // the backpack is the main thing you see from behind
+      c.fillStyle = 'rgba(0,0,0,0.3)'; rrect(c, cx - 10, fy - 62, 22, 27, 5); c.fill();
+      c.fillStyle = lin(c, cx - 11, fy - 64, cx + 11, fy - 36, [shade(o.pack, 14), o.pack, shade(o.pack, -30)]); rrect(c, cx - 11, fy - 65, 22, 27, 5); c.fill();
+      c.fillStyle = shade(o.pack, -22); rrect(c, cx - 8, fy - 50, 16, 10, 3); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(cx - 9, fy - 64, 18, 1.2);
+      c.fillStyle = '#8a7a52'; c.fillRect(cx - 1, fy - 51, 2, 2.4);
+    }
+    c.fillStyle = shade(o.skin, -36); c.fillRect(cx - 2.8, fy - 71, 5.6, 6);
+    c.fillStyle = lin(c, cx - 7, hy - 8, cx + 7, hy + 8, [shade(o.skin, 6), shade(o.skin, -10), shade(o.skin, -40)]);
+    c.beginPath(); c.ellipse(cx, hy, 6.7, 7.8, 0, 0, Math.PI * 2); c.fill();
+    ell(c, cx - 6.6, hy + 0.5, 1.3, 2, shade(o.skin, -18)); ell(c, cx + 6.6, hy + 0.5, 1.3, 2, shade(o.skin, -34));
+    if (o.hair) { c.fillStyle = lin(c, 0, hy - 8, 0, hy + 6, [shade(o.hair, 12), o.hair, shade(o.hair, -16)]); c.beginPath(); c.ellipse(cx, hy - 0.6, 6.9, 7.4, 0, Math.PI * 0.98, Math.PI * 2.02); c.fill(); c.fillRect(cx - 6.6, hy - 1, 13.2, 4.5); }
+    if (o.zombie) stains(c, cx - 6, hy - 6, 12, 12, 3, '#4a120e', [0.35, 0.6], [1, 2.5]);
+    if (o.cap) { c.fillStyle = lin(c, 0, hy - 9, 0, hy, [shade(o.cap, 12), shade(o.cap, -20)]); c.beginPath(); c.ellipse(cx, hy - 2.6, 7.3, 6.2, 0, Math.PI, 0); c.fill(); c.fillRect(cx - 7.3, hy - 3, 14.6, 2.2); c.fillStyle = shade(o.cap, -34); c.fillRect(cx - 3, hy - 1.2, 6, 1.6); }
+    if (o.hood) { c.fillStyle = lin(c, cx - 8, 0, cx + 8, 0, [shade(o.hood, 8), shade(o.hood, -26)]); c.beginPath(); c.ellipse(cx, hy, 8.4, 9, 0, 0, Math.PI * 2); c.fill(); }
+    c.strokeStyle = 'rgba(255,236,200,0.22)'; c.lineWidth = 0.8; c.beginPath(); c.arc(cx, hy, 6.4, Math.PI * 1.05, Math.PI * 1.5); c.stroke();
+    return;
+  }
+  // side view, facing right
+  const st = step * 5;
+  leg(cx - 1 - st * 0.8, step < 0 ? 1.6 : 0, -16, 2); // far leg, in shade
+  if (o.pack) { c.fillStyle = lin(c, cx - 15, 0, cx - 5, 0, [shade(o.pack, 12), o.pack, shade(o.pack, -24)]); rrect(c, cx - 15.5, fy - 66, 11, 26, 4); c.fill(); c.fillStyle = shade(o.pack, -30); c.fillRect(cx - 15.5, fy - 50, 11, 2); }
+  if (o.zombie) arm(cx + 1, fy - 61, -1.5, 20, sleeve, -18); // far arm reaching forward
+  else arm(cx, fy - 63, -step * 0.4, 23, sleeve, -18);
+  const tw = 15 * bw, tx = cx - tw / 2;
+  leg(cx + 1 + st * 0.8, step > 0 ? 1.6 : 0, 0, 2);
+  c.fillStyle = lin(c, tx, fy - 66, tx + tw, fy - 34, [shade(o.top, 16), o.top, shade(o.top, -30)]);
+  rrect(c, tx, fy - 66, tw, 33, 5.5); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(tx + 2, fy - 65, tw - 4, 1.4);
+  if (o.vest) { c.fillStyle = lin(c, tx, 0, tx + tw, 0, [shade(o.vest, 12), o.vest, shade(o.vest, -26)]); rrect(c, tx + 1, fy - 63, tw - 2, 24, 4); c.fill(); }
+  if (o.pack) { c.fillStyle = shade(o.pack, -38); poly(c, [[tx + 3, fy - 66], [tx + 6, fy - 66], [tx + 5, fy - 44], [tx + 2, fy - 44]], c.fillStyle); }
+  c.fillStyle = '#251d15'; c.fillRect(tx, fy - 36, tw, 3);
+  if (o.zombie) { stains(c, tx, fy - 64, tw, 30, 6, '#4a120e', [0.35, 0.6], [1.5, 4]); arm(cx + 3, fy - 62, -1.42 + step * 0.06, 21, sleeve); }
+  else arm(cx + 1, fy - 63, step * 0.4, 24, sleeve);
+  // neck + head in profile
+  c.fillStyle = shade(o.skin, -30); c.fillRect(cx - 1.5, fy - 71, 5, 6);
+  const hx = cx + 1;
+  c.fillStyle = lin(c, hx - 7, hy - 8, hx + 7, hy + 8, [shade(o.skin, 16), o.skin, shade(o.skin, -38)]);
+  c.beginPath(); c.ellipse(hx, hy, 6.4, 7.8, 0, 0, Math.PI * 2); c.fill();
+  poly(c, [[hx + 5.6, hy - 1], [hx + 8, hy + 2.2], [hx + 5.8, hy + 2.8]], shade(o.skin, -6)); // nose
+  ell(c, hx - 1.4, hy + 0.6, 1.5, 2.1, shade(o.skin, -24)); // ear
+  const eye = o.eyes || '#1a1410';
+  if (o.zombie) { ell(c, hx + 3.6, hy + 0.3, 1.2, 1, '#d8d0a0'); ell(c, hx + 3.9, hy + 0.3, 0.5, 0.5, eye); }
+  else { ell(c, hx + 3.8, hy + 0.3, 0.8, 0.75, eye); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(hx + 2.6, hy - 1.4, 2.6, 0.7); }
+  c.fillStyle = o.zombie ? '#2a0e0a' : 'rgba(70,36,26,0.55)'; c.fillRect(hx + 3.4, hy + 4.2, 2.6, o.zombie ? 1.4 : 0.7);
+  if (o.hair) { c.fillStyle = lin(c, 0, hy - 8, 0, hy + 2, [shade(o.hair, 14), o.hair]); c.beginPath(); c.ellipse(hx - 1, hy - 2.4, 6.6, 5.6, 0, Math.PI * 0.6, Math.PI * 1.95); c.fill(); }
+  if (o.beard) { c.fillStyle = rgba(o.beard, 0.75); c.beginPath(); c.ellipse(hx + 2.6, hy + 3.8, 4, 3.4, 0, -0.3, Math.PI * 0.9); c.fill(); }
+  if (o.zombie) stains(c, hx - 5, hy - 5, 11, 12, 3, '#4a120e', [0.4, 0.7], [1, 2.5]);
+  if (o.cap) { c.fillStyle = lin(c, 0, hy - 9, 0, hy - 2, [shade(o.cap, 14), shade(o.cap, -16)]); c.beginPath(); c.ellipse(hx, hy - 3.4, 7, 5.8, 0, Math.PI, 0); c.fill(); c.fillRect(hx - 7, hy - 4.4, 13, 2.4); c.fillStyle = shade(o.cap, -22); c.fillRect(hx + 4, hy - 3.6, 6, 1.8); }
+  if (o.hood) { c.fillStyle = lin(c, hx - 8, 0, hx + 8, 0, [shade(o.hood, 10), shade(o.hood, -24)]); c.beginPath(); c.ellipse(hx - 1, hy - 1, 8, 9, 0, Math.PI * 0.55, Math.PI * 1.95); c.fill(); }
+  c.strokeStyle = 'rgba(255,236,200,0.25)'; c.lineWidth = 0.8; c.beginPath(); c.arc(hx, hy, 6.2, Math.PI * 1.05, Math.PI * 1.5); c.stroke();
+}
+
 function drawPerson(c, f, o) {
   const cx = 28, fy = 83;
   const step = f === 1 ? 1 : f === 2 ? -1 : 0;
@@ -1070,6 +1153,7 @@ export function generateTextures(scene) {
     for (let i = 0; i < 16; i++) tileNoise(c, i * TILE * R, i, amt[i]); scene.textures.get('tiles').refresh(); }
 
   for (const [k, o] of Object.entries(CHARS)) for (let f = 0; f < 3; f++) { seed = 77 + k.length; makeTex(scene, k + f, CHAR_W, CHAR_H, c => drawPerson(c, f, o), { seed: 5 + k.length }); }
+  for (const [k, o] of Object.entries(CHARS)) for (const d of ['b', 's']) for (let f = 0; f < 3; f++) { seed = 77 + k.length; makeTex(scene, k + d + f, CHAR_W, CHAR_H, c => drawPersonDir(c, f, o, d), { seed: 5 + k.length }); }
 
   seed = 1300;
   makeTex(scene, 'tree_oak', 96, 120, (c, w, h) => drawOak(c, w, h, 0), { scale: 1.45 });
@@ -1595,5 +1679,68 @@ export function roofTexture(scene, key, wT, hT, style, sv) {
   const id = c.getImageData(0, 0, W, H), d = id.data;
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const n = (q() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   c.putImageData(id, 0, 0); t.refresh();
+  return key;
+}
+
+// What the survivor holds in their hand. Drawn pointing up with the grip near the bottom
+// (origin 0.5, 0.82), coloured from the item so every tier reads differently.
+export function heldKind(id) {
+  if (!id) return null;
+  if (/_axe$/.test(id)) return 'axe';
+  if (/_pick$/.test(id)) return 'pick';
+  if (id === 'crowbar') return 'bar';
+  if (/machete|cleaver|sabre|knife|blade/.test(id)) return 'blade';
+  if (/spear/.test(id)) return 'spear';
+  if (id === 'crossbow') return 'crossbow';
+  if (/bow$/.test(id)) return 'bow';
+  if (/pistol|revolver/.test(id)) return 'pistol';
+  if (/shotgun/.test(id)) return 'shotgun';
+  if (/rifle|carbine/.test(id)) return 'rifle';
+  if (/baton/.test(id)) return 'baton';
+  return 'club';
+}
+export function heldTex(scene, id, color) {
+  const kind = heldKind(id); if (!kind) return null;
+  const key = 'held_' + id; if (scene.textures.exists(key)) return key;
+  const W = 28, H = 52, cx = 14, gy = 43; // grip point
+  const metal = color || '#a8b0b8', wood = '#6a4a2e';
+  const handle = (top, bot, w = 2.6, col = wood) => { c0.fillStyle = lin(c0, cx - w, 0, cx + w, 0, [shade(col, 18), col, shade(col, -26)]); rrect(c0, cx - w / 2, top, w, bot - top, w / 2); c0.fill(); };
+  let c0;
+  makeTex(scene, key, W, H, c => {
+    c0 = c;
+    const steel = (pts) => { poly(c, pts, metal); c.fillStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); c.lineTo(pts[1][0], pts[1][1]); c.lineTo(pts[1][0] + 0.8, pts[1][1] + 0.8); c.closePath(); c.fill(); };
+    if (kind === 'axe') { handle(8, gy + 6); steel([[cx, 8], [cx + 9, 5], [cx + 11, 12], [cx + 9, 18], [cx, 15]]); c.fillStyle = shade(metal, -30); c.fillRect(cx - 2, 7, 4, 9); }
+    else if (kind === 'pick') { handle(9, gy + 6); c.fillStyle = lin(c, 0, 6, 0, 13, [shade(metal, 20), metal, shade(metal, -30)]); c.beginPath(); c.moveTo(cx - 12, 14); c.quadraticCurveTo(cx, 3, cx + 12, 14); c.quadraticCurveTo(cx, 8, cx - 12, 14); c.fill(); c.fillStyle = shade(metal, -30); c.fillRect(cx - 2, 7, 4, 6); }
+    else if (kind === 'bar') { c.fillStyle = lin(c, cx - 2, 0, cx + 2, 0, ['#c04a36', '#a03a2a', '#6a2418']); c.fillRect(cx - 1.4, 6, 2.8, gy); c.fillRect(cx - 1.4, 6, 6, 2.6); }
+    else if (kind === 'blade') { handle(gy - 6, gy + 6, 3, '#2e2620'); c.fillStyle = shade(metal, -20); c.fillRect(cx - 4, gy - 7, 8, 2); steel([[cx - 2.4, gy - 7], [cx - 2.6, 10], [cx + 1, 2], [cx + 3, 10], [cx + 2.6, gy - 7]]); }
+    else if (kind === 'spear') { handle(10, H, 2.2); steel([[cx, 0], [cx + 3, 7], [cx + 1.6, 12], [cx - 1.6, 12], [cx - 3, 7]]); }
+    else if (kind === 'club' || kind === 'baton') {
+      const col = kind === 'baton' ? '#2e3438' : (id === 'club' ? '#7a5a3a' : '#6a5440');
+      c.fillStyle = lin(c, cx - 4, 0, cx + 4, 0, [shade(col, 18), col, shade(col, -30)]); c.beginPath(); c.moveTo(cx - 1.6, gy + 6); c.lineTo(cx - 4, 8); c.quadraticCurveTo(cx, 3, cx + 4, 8); c.lineTo(cx + 1.6, gy + 6); c.fill();
+      if (/spike/.test(id)) { c.fillStyle = '#b8b8b0'; for (let k = 0; k < 6; k++) { const y = 9 + k * 3.6, sx = k % 2 ? cx + 3.6 : cx - 3.6; c.fillRect(sx - (k % 2 ? 0 : 3), y, 3, 1); } }
+      if (kind === 'baton') { c.fillStyle = '#3cc8c8'; c.fillRect(cx - 3, 7, 6, 2); c.fillRect(cx - 2.6, 14, 5.2, 1.2); const g = c.createRadialGradient(cx, 7, 0, cx, 7, 7); g.addColorStop(0, 'rgba(120,255,255,0.7)'); g.addColorStop(1, 'rgba(120,255,255,0)'); c.fillStyle = g; c.fillRect(cx - 7, 0, 14, 14); }
+    }
+    else if (kind === 'bow' || kind === 'crossbow') {
+      if (kind === 'crossbow') { c.fillStyle = lin(c, cx - 3, 0, cx + 3, 0, ['#7a5a3a', '#5a4028', '#3a2818']); c.fillRect(cx - 2, 10, 4, gy - 6); }
+      c.strokeStyle = '#7a5a36'; c.lineWidth = 2.4;
+      if (kind === 'crossbow') { c.beginPath(); c.moveTo(cx - 12, 18); c.quadraticCurveTo(cx, 4, cx + 12, 18); c.stroke(); }
+      if (kind === 'bow') { c.strokeStyle = '#7a5a36'; c.beginPath(); c.moveTo(cx, 2); c.quadraticCurveTo(cx + 7, 24, cx, gy + 6); c.stroke(); c.strokeStyle = 'rgba(230,225,210,0.7)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(cx, 2); c.lineTo(cx, gy + 6); c.stroke(); }
+      else { c.strokeStyle = 'rgba(230,225,210,0.7)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(cx - 12, 18); c.lineTo(cx, 24); c.lineTo(cx + 12, 18); c.stroke(); }
+    }
+    else { // guns: barrel up, grip at the bottom
+      const len = kind === 'pistol' ? 16 : kind === 'shotgun' ? 34 : 38, bwid = kind === 'shotgun' ? 3.6 : 2.6;
+      const top = gy - len;
+      c.fillStyle = lin(c, cx - 2, 0, cx + 2, 0, ['#6a6e72', '#3a3e42', '#1e2022']); c.fillRect(cx - bwid / 2, top, bwid, len);
+      c.fillStyle = '#111'; c.fillRect(cx - bwid / 2 + 0.6, top, bwid - 1.2, 1.2);
+      if (kind === 'pistol') { c.fillStyle = '#2a2c2e'; rrect(c, cx - 3, gy - 9, 6, 10, 1.5); c.fill(); c.fillStyle = '#4a3e34'; rrect(c, cx - 2.6, gy - 1, 5.2, 8, 1.5); c.fill(); }
+      else {
+        c.fillStyle = lin(c, cx - 3, 0, cx + 3, 0, [shade(color || '#5a4a3a', 16), color || '#5a4a3a', shade(color || '#5a4a3a', -30)]);
+        rrect(c, cx - 3, gy - 16, 6, 12, 2); c.fill(); // foregrip
+        c.fillStyle = '#2a2c2e'; c.fillRect(cx - 2.6, gy - 4, 5.2, 6);
+        c.fillStyle = lin(c, cx - 3.5, 0, cx + 3.5, 0, [shade(color || '#5a4a3a', 12), shade(color || '#5a4a3a', -6), shade(color || '#5a4a3a', -34)]); poly(c, [[cx - 2.6, gy + 2], [cx + 2.6, gy + 2], [cx + 3.6, H - 1], [cx - 3.6, H - 1]], c.fillStyle); // stock
+        if (kind === 'rifle') { c.fillStyle = '#1e2022'; rrect(c, cx - 2, gy - 24, 4, 7, 1.5); c.fill(); }
+      }
+    }
+  }, { finish: false });
   return key;
 }
