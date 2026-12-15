@@ -38,13 +38,13 @@ export class Atmosphere {
     }
     this.refreshLights();
   }
-  // The darkness layer lives in world space, centred on the survivor, at half resolution
+  // The darkness layer lives in world space, centred on the camera, at half resolution
   // (it is soft anyway). Light holes are cut relative to the layer itself, so they always
   // line up with the world no matter how the camera lags or clamps.
   makeRT() {
     const s = this.scene, cam = s.cameras.main;
     if (this.rt) this.rt.destroy();
-    const w = Math.ceil(cam.width / cam.zoom) + 2 * 260, h = Math.ceil(cam.height / cam.zoom) + 2 * 260;
+    const w = Math.ceil(cam.width / cam.zoom) + 2 * 120, h = Math.ceil(cam.height / cam.zoom) + 2 * 120;
     this.rt = s.add.renderTexture(0, 0, Math.ceil(w / 2), Math.ceil(h / 2)).setOrigin(0).setScale(2).setDepth(1e6 + 5);
     this.rtW = w; this.rtH = h; this.camW = cam.width / cam.zoom;
   }
@@ -81,14 +81,24 @@ export class Atmosphere {
     const { night, dusk } = darkness(dayTime());
     if (Math.abs(this.camW - cam.width / cam.zoom) > 2) this.makeRT();
     const rt = this.rt;
-    if (night < 0.01 && dusk < 0.01) { rt.setVisible(false); return; }
+    const H = s.horde; // a horde on its way or attacking: blood-red, pulsing dusk
+    const red = H ? (Date.now() < H.warnAt ? 0.5 : 1) * (0.75 + 0.25 * Math.sin(this.t / 260)) : 0;
+    if (night < 0.01 && dusk < 0.01 && red < 0.01) { rt.setVisible(false); return; }
     const pz = s.player && s.player.z;
-    const cx = pz ? pz.x : v.centerX, cy = pz ? pz.y : v.centerY;
+    // the layer follows the camera (world space, generous margin); holes are cut in the same
+    // world coordinates, so they always sit exactly on their lights
+    const cx = cam.midPoint.x, cy = cam.midPoint.y;
+    // Redrawing the layer is the expensive part on phones, so only do it when the survivor
+    // has moved a little, the light level changed, or every so often for flickering fires.
+    const sig = Math.round(night * 50) + '|' + Math.round(dusk * 50) + '|' + Math.round(red * 12) + '|' + this.lights.length;
+    if (rt.visible && this.lastSig === sig && Math.abs(cx - this.lastCX) < 8 && Math.abs(cy - this.lastCY) < 8 && (!pz || (Math.abs(pz.x - this.lastPX) < 8 && Math.abs(pz.y - this.lastPY) < 8)) && this.t - this.lastDraw < 220) return;
+    this.lastSig = sig; this.lastCX = cx; this.lastCY = cy; if (pz) { this.lastPX = pz.x; this.lastPY = pz.y; } this.lastDraw = this.t;
     const ox = Math.round(cx - this.rtW / 2), oy = Math.round(cy - this.rtH / 2);
     rt.setPosition(ox, oy).setVisible(true);
     rt.clear();
     // dusk: warm orange wash; night: deep blue darkness
     if (dusk > 0.01) rt.fill(0xb8581e, dusk * 0.3 * (1 - night));
+    if (red > 0.01) rt.fill(0x6a0e08, red * 0.16);
     if (night > 0.01) {
       rt.fill(0x050b18, night * 0.76);
       const b = this.brush;
