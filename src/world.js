@@ -1,6 +1,7 @@
 // The world scene: builds a map from data, runs the player, nodes, zombies and base.
-import { R, TILE, T, generateTextures, wallTex, doorTex } from './art.js';
+import { R, TILE, T, generateTextures, wallTex, doorTex, CLUTTER, macroTexture, roofTexture, heldTex, heldKind } from './art.js';
 import { ITEMS } from './data/items.js';
+import { Atmosphere } from './atmos.js';
 import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
 import { MAPS, getMap } from './data/maps.js';
@@ -51,9 +52,9 @@ export class WorldScene extends Phaser.Scene {
     this.rng = mulberry(this.def.seed);
     this.drng = mulberry(this.def.seed + 991); // decoration only, so it never shifts the map layout
     this.occ = new Uint8Array(W * H);
-    this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
-    this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
-    this.placing = null; this.dead = false; this.sneak = false; this.drops = []; this.horde = null;
+    this.occluders = []; this.roofs = []; this.houseRects = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
+    this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0; this.held = null; this.heldSwing = { v: 0 }; this.heldUse = null; this._heldIdle = null; this.aim = null;
+    this.placing = null; this.dead = false; this.edgeTrees = []; this.sneak = false; this.drops = []; this.horde = null;
     this.nextDrop = this.def.safe ? Infinity : Date.now() + (DROP_EVERY[0] + Math.random() * (DROP_EVERY[1] - DROP_EVERY[0])) * 1000;
 
     this.physics.world.setBounds(0, 0, W * TILE, H * TILE);
@@ -68,6 +69,10 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player.spr, true, 0.15, 0.15);
     this.cameras.main.setBackgroundColor('#20241c');
     this.addMood();
+    this.atmos = new Atmosphere(this);
+    for (const n of this.nodes) if (n.type === 'tree' || n.type === 'deadtree') this.atmos.addSwayer(n.spr, n.type === 'tree' ? 1 : 0.5);
+    for (const t of this.edgeTrees || []) this.atmos.addSwayer(t, 0.8);
+    this.events.once('shutdown', () => this.atmos.destroy());
     this.onResize(); this.scale.on('resize', this.onResize, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
     this.cameras.main.fadeIn(350, 0, 0, 0);
@@ -92,7 +97,7 @@ export class WorldScene extends Phaser.Scene {
   onResize() {
     const cam = this.cameras.main; const { width, height } = this.scale;
     cam.setSize(width, height);
-    cam.setZoom(Math.max(0.5, Math.min(width, height) / (9 * TILE)));
+    cam.setZoom(Math.max(0.5, Math.min(width, height) / (6.5 * TILE)));
   }
 
   // ---------------------------------------------------------------- map gen
@@ -112,7 +117,7 @@ export class WorldScene extends Phaser.Scene {
       const k = rng(); const key = city ? (k < 0.55 ? 'patch_dry' : k < 0.8 ? 'patch_dirt' : 'patch_dark') : (k < 0.35 ? 'patch_dirt' : k < 0.6 ? 'patch_dry' : 'patch_dark');
       // (rng calls kept identical so map layouts stay the same; only a share of the patches is drawn)
       const px = rng() * W * TILE, py = rng() * H * TILE, ps = (0.6 + rng() * 0.9) / R, pa = rng() * 360;
-      if (this.drng() < (key === 'patch_dirt' ? 0.35 : 0.7)) this.add.image(px, py, key).setScale(ps * 1.6).setAngle(pa).setDepth(-8).setAlpha(0.6);
+      this.drng(); void key; void px; void py; void ps; void pa; // blotch decals replaced by addMacro()
     }
     void blob;
 
@@ -182,6 +187,9 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.softenGround(g);
+    this.addMacro();
+    this.addClutter(g);
+    this.addRoofs();
 
     // exit sign
     this.add.image(this.sign.x, this.sign.y, 'sign').setOrigin(0.5, 1).setScale(1 / R).setDepth(this.sign.y);
@@ -198,6 +206,35 @@ export class WorldScene extends Phaser.Scene {
     // map edge: a ring of dense trees / rubble so it does not look cut off
     for (let x = 0; x < W; x += 1) { this.edgeDeco(x, -0.3); this.edgeDeco(x, H + 0.4); }
     for (let y = 0; y < H; y += 1) { this.edgeDeco(-0.4, y + 0.5); this.edgeDeco(W + 0.4, y + 0.5); }
+  }
+
+  // Big soft light/dark and colour variation over the whole map (one stretched image).
+  addMacro() {
+    const key = macroTexture(this, 'macro_' + this.mapId + '_' + this.def.seed, this.W, this.H, (this.def.seed | 0) % 100000, this.def.ground);
+    this.add.image(0, 0, key).setOrigin(0).setDisplaySize(this.W * TILE, this.H * TILE).setDepth(-9).setAlpha(0.55);
+  }
+  // Grass clumps, flowers, leaves, stones, litter: hundreds of small details drawn with one Blitter.
+  addClutter(g) {
+    const { W, H } = this, r = this.drng;
+    const bl = this.add.blitter(0, 0, 'clutter').setScale(1 / R).setDepth(-6);
+    const kind = this.def.ground;
+    const nat = kind === 'dry' ? CLUTTER.dry : CLUTTER.nature;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = g[y][x]; let list = null, n = 0;
+      if (t <= 5) { list = nat; n = kind === 'city' ? 0.9 : 1.6; }
+      else if (t === T.DIRT || t === T.PATH) { list = ['stones', 'stones2', 'leaves2', 'twig']; n = 0.5; }
+      else if (t >= T.ASPH && t <= T.WALK) { list = CLUTTER.city; n = 0.35; }
+      else if (t === T.FLOOR_WOOD || t === T.FLOOR_TILE || t === T.RUBBLE) { list = CLUTTER.floor; n = 0.6; }
+      if (!list) continue;
+      if (kind === 'city' && t <= 5 && r() < 0.25) list = CLUTTER.city;
+      let k = Math.floor(n) + (r() < n % 1 ? 1 : 0);
+      while (k-- > 0) {
+        const name = list[Math.floor(r() * list.length)];
+        const b = bl.create((x * TILE + r() * TILE) * R, (y * TILE + r() * TILE) * R, name);
+        b.flipX = r() < 0.5;
+        const fr = b.frame; b.x -= fr.width / 2; b.y -= fr.height * 0.85;
+      }
+    }
   }
 
   // Blend hard tile edges: soft dirt spill around paths, grass tufts creeping over borders.
@@ -242,7 +279,7 @@ export class WorldScene extends Phaser.Scene {
   edgeDeco(tx, ty) {
     const city = this.def.ground === 'city';
     const key = city ? (this.rng() < 0.5 ? 'tree_dead' : 'tree_pine') : (this.rng() < 0.5 ? 'tree_pine' : (this.rng() < 0.5 ? 'tree_oak' : 'tree_oak2'));
-    this.add.image(tx * TILE + (this.rng() - 0.5) * 20, ty * TILE + 40, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(ty * TILE + 40).setTint(0xb8b8b8);
+    (this.edgeTrees = this.edgeTrees || []).push(this.add.image(tx * TILE + (this.rng() - 0.5) * 20, ty * TILE + 40, key).setOrigin(0.5, 1).setScale(1 / R).setDepth(ty * TILE + 40).setTint(0xb8b8b8));
   }
 
   markRect(x, y, w, h, v) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && j >= 0 && i < this.W && j < this.H) this.occ[j * this.W + i] = v; }
@@ -283,9 +320,30 @@ export class WorldScene extends Phaser.Scene {
         this.spawnNode(rng() < 0.7 ? 'crate' : 'barrel', i, j);
       }
       for (let k = 0; k < 3; k++) this.add.image((x + rng() * w) * TILE, (y + rng() * h) * TILE, 'debris').setScale(1 / R).setDepth(-5);
+      this.houseRects.push({ x, y, w, h, style });
       return true;
     }
     return false;
+  }
+
+  // roofs over generated houses; they fade away while you are inside or right behind them
+  addRoofs() {
+    this.houseRects.forEach((hr, i) => {
+      const sd = (this.def.seed | 0) % 100000; const key = roofTexture(this, 'roof_' + this.mapId + '_' + sd + '_' + i, hr.w, hr.h, hr.style, sd * 31 + i * 7 + 1);
+      const img = this.add.image(hr.x * TILE - 8, hr.y * TILE - 48 - 26, key).setOrigin(0, 0).setDepth((hr.y + hr.h) * TILE + 2);
+      img.hr = hr; this.roofs.push(img);
+    });
+  }
+  updateRoofs(dt) {
+    if (!this.roofs.length) return;
+    const px = this.player.z.x, py = this.player.z.y, k = Math.min(1, dt / 120);
+    for (const img of this.roofs) {
+      const hr = img.hr, x0 = hr.x * TILE, x1 = (hr.x + hr.w) * TILE, y0 = hr.y * TILE, y1 = (hr.y + hr.h) * TILE;
+      let target = 1;
+      if (px > x0 + 6 && px < x1 - 6 && py > y0 + 6 && py < y1 - 2) target = 0; // inside
+      else if (px > x0 - 20 && px < x1 + 20 && py > y0 - 80 && py <= y0 + 6) target = 0.35; // behind it
+      if (img.alpha !== target) img.alpha = Math.abs(target - img.alpha) < 0.02 ? target : img.alpha + (target - img.alpha) * k;
+    }
   }
 
   addWall(tx, ty, key) {
@@ -822,9 +880,16 @@ export class WorldScene extends Phaser.Scene {
       if (e.knock && now < e.knock.t) { vx = e.knock.x; vy = e.knock.y; }
       e.z.body.setVelocity(vx, vy);
       const moving = Math.abs(vx) + Math.abs(vy) > 5;
-      if (moving) { e.walkT += dt; e.spr.setFlipX(vx < 0); }
+      if (e.dirOk === undefined) e.dirOk = this.textures.exists(e.def.texture + 's0');
+      let ed = '';
+      if (moving) {
+        e.walkT += dt;
+        if (e.dirOk) { e.fdir = this.dirOf({ x: vx, y: vy }); e.spr.setFlipX(e.fdir === 's' && vx < 0); }
+        else e.spr.setFlipX(vx < 0);
+      }
+      if (e.dirOk) ed = e.fdir || '';
       const f = moving ? 1 + (Math.floor(e.walkT / 220) % 2) : 0;
-      e.spr.setTexture(e.def.texture + f);
+      e.spr.setTexture(e.def.texture + ed + f);
       e.spr.setPosition(e.z.x, e.z.y + 7).setDepth(e.z.y + 7);
       e.bar.setPosition(e.z.x - 20, e.z.y - 64 * (e.def.scale || 1)).setVisible(e.hp < e.def.hp);
       e.bar.width = 40 * Math.max(0, e.hp / e.def.hp);
@@ -926,17 +991,18 @@ export class WorldScene extends Phaser.Scene {
   }
   faceTo(x, y) {
     const dx = x - this.player.z.x, dy = y - this.player.z.y;
-    if (Math.abs(dx) > 2) this.player.spr.setFlipX(dx < 0);
     const l = Math.hypot(dx, dy) || 1; this.facing = { x: dx / l, y: dy / l };
   }
   swingFx(x, y) {
     const spr = this.player.spr;
-    this.tweens.add({ targets: spr, angle: { from: spr.flipX ? 14 : -14, to: 0 }, duration: 180, ease: 'Quad.out' });
+    this.tweens.add({ targets: spr, angle: { from: spr.flipX ? 8 : -8, to: 0 }, duration: 180, ease: 'Quad.out' });
+    this.heldSwing.v = -1; this.tweens.add({ targets: this.heldSwing, v: 1, duration: 170, ease: 'Quad.out', onComplete: () => this.tweens.add({ targets: this.heldSwing, v: 0, duration: 160 }) });
     const s = this.add.image(x, y, 'ring').setScale(0.6 / R).setDepth(1e6).setAlpha(0.9).setTint(0xffffff);
     this.tweens.add({ targets: s, scale: 1.2 / R, alpha: 0, duration: 220, onComplete: () => s.destroy() });
   }
   attack(e) {
     this.faceTo(e.z.x, e.z.y);
+    { const b = bestTool('weapon'); this.useHeld(b.slot >= 0 ? S.inv[b.slot] && S.inv[b.slot].id : null); }
     this.swingFx(e.z.x, e.z.y - 30);
     const w = bestTool('weapon');
     const broke = wear(w.slot); if (broke) UI.toast(`Your ${broke} broke!`);
@@ -969,8 +1035,43 @@ export class WorldScene extends Phaser.Scene {
     e.spr.setTintFill(0xffffff); this.time.delayedCall(80, () => e.spr.active && e.spr.clearTint());
     this.floatText(e.z.x, e.z.y - 70, String(dmg), '#ffffff');
     this.burst(e.z.x, e.z.y - 30, 0x803030, 5);
+    {
+      const bl = this.add.image(e.z.x + (Math.random() - 0.5) * 24, e.z.y + 4 + (Math.random() - 0.5) * 10, 'blood').setScale((0.5 + Math.random() * 0.5) / R).setDepth(-4).setAngle(Math.random() * 360).setAlpha(0.9);
+      this.tweens.add({ targets: bl, alpha: 0, delay: 20000, duration: 4000, onComplete: () => bl.destroy() });
+    }
     if (e.hp <= 0) this.killEnemy(e);
     UI.refresh();
+  }
+  // which way a character faces: '' front, 'b' back, 's' side
+  dirOf(v) { return Math.abs(v.y) > Math.abs(v.x) * 1.15 ? (v.y < 0 ? 'b' : '') : 's'; }
+  useHeld(id, ms = 2500) { this.heldUse = { id, until: this.time.now + ms }; }
+  // the tool, weapon or gun in the survivor's hand, following the body's facing and swing
+  updateHeld(now) {
+    if (!this.held) { this.held = this.add.image(0, 0, '__DEFAULT').setOrigin(0.5, 0.82).setScale(1 / R).setVisible(false); this.heldSwing = this.heldSwing || { v: 0 }; }
+    let id = null;
+    if (this.heldUse && now < this.heldUse.until) id = this.heldUse.id;
+    else {
+      if (!this._heldIdle || now > this._heldIdleT) {
+        const r = S.equip.ranged, b = bestTool('weapon');
+        this._heldIdle = r ? r.id : (b.slot >= 0 && S.inv[b.slot] ? S.inv[b.slot].id : null); this._heldIdleT = now + 600;
+      }
+      id = this._heldIdle;
+    }
+    const h = this.held, spr = this.player.spr;
+    if (!id || this.dead || !spr.visible || !ITEMS[id]) { h.setVisible(false); return; }
+    const key = heldTex(this, id, ITEMS[id].color); if (!key) { h.setVisible(false); return; }
+    if (h.texture.key !== key) h.setTexture(key);
+    const kind = heldKind(id), gun = /pistol|shotgun|rifle|bow|crossbow/.test(kind);
+    const d = this.dirOf(this.facing), left = this.facing.x < 0, sw = this.heldSwing.v;
+    const bob = Math.sin(this.walkT / 54) * 1.2;
+    let ox, oy, ang, dep;
+    if (d === 's') { ox = left ? -4 : 4; oy = -36 + bob; ang = gun ? 90 : 30 + sw * 70; dep = 0.2; if (left) ang = -ang; }
+    else if (d === 'b') { ox = -13; oy = -38 + bob; ang = gun ? -10 : -20 - sw * 50; dep = -0.2; }
+    else { ox = 13; oy = -36 + bob; ang = gun ? 165 : 25 + sw * 60; dep = 0.2; }
+    if (gun && this.aim && now < this.aim.until) { // point the barrel at the target
+      ang = Math.atan2(this.aim.y - (spr.y + oy), this.aim.x - (spr.x + ox)) * 180 / Math.PI + 90;
+    }
+    h.setVisible(true).setPosition(spr.x + ox, spr.y + oy).setAngle(ang).setFlipX(d === 's' && left).setDepth(spr.depth + dep).setAlpha(spr.alpha);
   }
   // Ranged weapons (bow now; guns later use the same data: dmg, range, rate, ammo, speed, proj).
   // Auto-aims at the nearest enemy in range.
@@ -988,6 +1089,7 @@ export class WorldScene extends Phaser.Scene {
     if (r.ammo) take({ [r.ammo]: 1 });
     const broke = wearEquip('ranged'); if (broke) UI.toast(`Your ${broke} broke!`);
     this.faceTo(tgt.z.x, tgt.z.y);
+    this.useHeld(s.id, 900); this.aim = { x: tgt.z.x, y: tgt.z.y - 30, until: now + 900 };
     const sx = pz.x, sy = pz.y - 34, tx = tgt.z.x, ty = tgt.z.y - 30;
     const p = this.add.image(sx, sy, r.proj).setScale(1 / R).setDepth(1e6).setRotation(Math.atan2(ty - sy, tx - sx));
     const dmg = Math.round(r.dmg * (1 + levelBonus().dmg));
@@ -999,6 +1101,9 @@ export class WorldScene extends Phaser.Scene {
       } });
     if (r.noise) { // a gunshot: muzzle flash, and every zombie in earshot comes for you
       const a = Math.atan2(ty - sy, tx - sx);
+      const tr = this.add.graphics().setDepth(1e6 - 1).setBlendMode(Phaser.BlendModes.ADD);
+      tr.lineStyle(1.5, 0xffe0a0, 0.8).lineBetween(sx + Math.cos(a) * 30, sy + Math.sin(a) * 30, tx, ty);
+      this.tweens.add({ targets: tr, alpha: 0, duration: 110, onComplete: () => tr.destroy() });
       const fl = this.add.image(sx + Math.cos(a) * 26, sy + Math.sin(a) * 26, 'glow').setScale(0.7).setTint(0xffd070).setBlendMode(Phaser.BlendModes.ADD).setDepth(1e6);
       this.tweens.add({ targets: fl, alpha: 0, scale: 1.1, duration: 90, onComplete: () => fl.destroy() });
       this.cameras.main.shake(70, 0.0025);
@@ -1020,6 +1125,7 @@ export class WorldScene extends Phaser.Scene {
   gather(n) {
     const def = n.def;
     this.faceTo(n.x, n.y);
+    if (def.tool) { const b = bestTool(def.tool); this.useHeld(b.slot >= 0 ? S.inv[b.slot] && S.inv[b.slot].id : null); }
     let power = 1, slot = -1;
     if (def.tool) { const t = bestTool(def.tool); if (t.slot >= 0) { power = t.power; slot = t.slot; } }
     const toolName = def.tool === 'pick' ? 'pickaxe' : 'axe';
@@ -1159,6 +1265,7 @@ export class WorldScene extends Phaser.Scene {
       const nn = this.spawnNode(n.type, n.tx, n.ty, n.tw); nn.key = n.key;
       if (n.key && S.cut[this.mapId]) delete S.cut[this.mapId][n.key];
     }
+    if (this.atmos) this.atmos.refreshLights();
     UI.refresh();
   }
 
@@ -1183,13 +1290,15 @@ export class WorldScene extends Phaser.Scene {
     if (mag > 0.15) {
       this.walkT += delta * mag;
       const l = Math.hypot(jx, jy); this.facing = { x: jx / l, y: jy / l };
-      if (Math.abs(jx) > 0.1) spr.setFlipX(jx < 0);
-      spr.setTexture('player' + (1 + (Math.floor(this.walkT / (this.sneak ? 260 : 170)) % 2)));
-    } else spr.setTexture('player0');
+      spr.setTexture('player' + this.dirOf(this.facing) + (1 + (Math.floor(this.walkT / (this.sneak ? 260 : 170)) % 2)));
+    } else spr.setTexture('player' + this.dirOf(this.facing) + '0');
+    spr.setFlipX(this.dirOf(this.facing) === 's' && this.facing.x < 0);
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
+    this.updateHeld(time);
 
     this.updateEnemies(delta, time);
-    this.updateOcclusion(delta);
+    this.updateOcclusion(delta); this.updateRoofs(delta);
+    this.atmos.update(time, delta);
     if (this.shootHeld) this.shoot();
 
     // action button context
