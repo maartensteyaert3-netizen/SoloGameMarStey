@@ -20,8 +20,10 @@
 
 <div id="hud">
   <div id="hud-left">
-    <div id="hp"><span class="heart">♥</span><div id="hp-bar"><div id="hp-fill"></div></div><span id="hp-text">100</span></div>
+    <div id="hp"><span class="heart">♥</span><div id="hp-bar"><div id="hp-fill"></div></div><span id="hp-text">100</span><span id="lvl" title="Survivor level"><b id="lvl-n">1</b><i id="xp-bar"><i id="xp-fill"></i></i></span></div>
+    <div id="needs"><span class="need-b" id="need-food"><span>🍖</span><i><i></i></i></span><span class="need-b" id="need-water"><span>💧</span><i><i></i></i></span></div>
     <div id="map-name"></div>
+    <div id="horde-banner"></div>
   </div>
   <div id="hud-right">
     <div id="cogs-box"><img id="cog-ico" alt=""><span id="cogs">0</span></div>
@@ -30,6 +32,7 @@
 </div>
 
 <div id="toasts"></div>
+<div id="drop-arrow"><span class="arr">➤</span><small></small></div>
 <div id="place-layer"></div>
 <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
 
@@ -39,9 +42,10 @@
     <button id="btn-build" class="sbtn"><span class="sico">🔨</span><small>Build</small></button>
     <button id="btn-craft" class="sbtn"><span class="sico">⚒</span><em id="craft-count"></em><small>Craft</small></button>
     <button id="btn-bag" class="sbtn"><span class="sico">🎒</span><em id="bag-count"></em><small>Bag</small></button>
+    <button id="btn-sneak" class="sbtn"><span class="sico">👣</span><small>Sneak</small></button>
   </div>
   <div id="act-col">
-    <button id="btn-shoot" aria-label="Shoot"><span class="sico">🏹</span><em id="ammo-count"></em><small>Shoot</small></button>
+    <button id="btn-shoot" aria-label="Shoot"><span class="sico" id="shoot-ico">🏹</span><em id="ammo-count"></em><small>Shoot</small></button>
     <button id="btn-action"><span>Swing</span></button>
   </div>
 </div>

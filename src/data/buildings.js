@@ -13,6 +13,8 @@
 //   light    : glow colour (lamps, torches); flame: show a flickering flame
 //   rain     : { every: seconds per water, cap: max stored }  (rain collector)
 //   bed      : heal 3x faster at home
+//   well     : drink from it (fills your water bar), and it fills water bottles like the rain collector
+//   hp       : walls, doors and fences: how much a zombie horde must hit it before it breaks (repair it after)
 //   tex      : texture for floor-type items (default plank floor)
 //   also     : extra station ids this building counts as (an upgraded station still does the old recipes)
 //   upgrade  : what it can be upgraded into, in place. A string = the next building, costing half its
@@ -50,6 +52,8 @@ export const BUILDINGS = {
                desc: 'Forge metal armor and tech gear.' },
   rain_collector: { name: 'Rain collector', w: 1, h: 1, cost: { wood: 15, cloth: 4, rope: 2 }, time: 60, solid: true, rain: { every: 180, cap: 10 },
                desc: 'Collects 1 water every 3 minutes (up to 10), also while the game is closed.' },
+  well:      { name: 'Well',        w: 1, h: 1, cost: { stone: 20, wood: 10, rope: 3 },    time: 90,  solid: true, well: true, rain: { every: 60, cap: 20 }, max: 1,
+               desc: 'Drink clean water any time (fills your water bar). Also fills 1 water bottle a minute, up to 20.' },
   bed:       { name: 'Bed',         w: 1, h: 2, cost: { plank: 8, cloth: 6 },              time: 90,  solid: true, bed: true, max: 1,
                desc: 'Heal 3x faster while at home.' },
   chest:     { name: 'Storage chest', w: 1, h: 1, cost: { wood: 20, rope: 2 },           time: 40,  solid: true, storage: 24,
@@ -61,21 +65,21 @@ export const BUILDINGS = {
   garden:    { name: 'Garden bed',  w: 2, h: 2, cost: { wood: 12, fiber: 10 },           time: 60,  solid: false,
                garden: { seed: 'berry_seeds', grow: 600, harvest: { berries: [6, 10], berry_seeds: [1, 3], fiber: [2, 4] } },
                desc: 'Plant berry seeds. Grows in 10 minutes, even while the game is closed.' },
-  wood_wall: { name: 'Wooden wall', w: 1, h: 1, cost: { wood: 5 },                       time: 8,   solid: true, wall: 'wall_wood', upgrade: 'stone_wall',
+  wood_wall: { name: 'Wooden wall', w: 1, h: 1, cost: { wood: 5 },                       time: 8,   solid: true, hp: 300, wall: 'wall_wood', upgrade: 'stone_wall',
                desc: 'Decorate and fence your base.' },
-  stone_wall:{ name: 'Stone wall',  w: 1, h: 1, cost: { stone: 6, wood: 1 },             time: 15,  solid: true, wall: 'wall_stone', upgrade: 'hardwood_wall',
+  stone_wall:{ name: 'Stone wall',  w: 1, h: 1, cost: { stone: 6, wood: 1 },             time: 15,  solid: true, hp: 600, wall: 'wall_stone', upgrade: 'hardwood_wall',
                desc: 'A sturdy wall.' },
-  hardwood_wall: { name: 'Hardwood wall', w: 1, h: 1, cost: { beam: 3, stone: 2 },        time: 30,  solid: true, wall: 'wall_hardwood', upgrade: 'alloy_wall',
+  hardwood_wall: { name: 'Hardwood wall', w: 1, h: 1, cost: { beam: 3, stone: 2 },        time: 30,  solid: true, hp: 1200, wall: 'wall_hardwood', upgrade: 'alloy_wall',
                desc: 'Heavy timber on a stone footing. Tier 2.' },
-  alloy_wall:{ name: 'Alloy wall',  w: 1, h: 1, cost: { alloy: 2, laminate: 1 },           time: 45,  solid: true, wall: 'wall_alloy',
+  alloy_wall:{ name: 'Alloy wall',  w: 1, h: 1, cost: { alloy: 2, laminate: 1 },           time: 45,  solid: true, hp: 2400, wall: 'wall_alloy',
                desc: 'Riveted alloy panels. Tier 3.' },
-  wood_door: { name: 'Wooden door', w: 1, h: 1, cost: { plank: 4, rope: 1 },            time: 20,  solid: true, door: 'wood', upgrade: 'reinforced_door',
+  wood_door: { name: 'Wooden door', w: 1, h: 1, cost: { plank: 4, rope: 1 },            time: 20,  solid: true, hp: 350, door: 'wood', upgrade: 'reinforced_door',
                desc: 'Fits in a wall line. Opens by itself when you walk up to it and closes behind you.' },
-  reinforced_door: { name: 'Reinforced door', w: 1, h: 1, cost: { beam: 4, steel: 1 },  time: 40,  solid: true, door: 'reinforced', upgrade: 'alloy_gate',
+  reinforced_door: { name: 'Reinforced door', w: 1, h: 1, cost: { beam: 4, steel: 1 },  time: 40,  solid: true, hp: 900, door: 'reinforced', upgrade: 'alloy_gate',
                desc: 'Hardwood door with steel bands. Opens by itself like the wooden door. Tier 2.' },
-  alloy_gate:{ name: 'Alloy gate',  w: 1, h: 1, cost: { alloy: 3, weave: 1 },              time: 60,  solid: true, door: 'alloy',
+  alloy_gate:{ name: 'Alloy gate',  w: 1, h: 1, cost: { alloy: 3, weave: 1 },              time: 60,  solid: true, hp: 2000, door: 'alloy',
                desc: 'A sliding alloy gate. Opens by itself like the wooden door. Tier 3.' },
-  fence:     { name: 'Fence',       w: 1, h: 1, cost: { wood: 3 },                         time: 6,   solid: true, wall: 'wall_fence',
+  fence:     { name: 'Fence',       w: 1, h: 1, cost: { wood: 3 },                         time: 6,   solid: true, hp: 150, wall: 'wall_fence',
                desc: 'A low wooden fence. Connects like walls.' },
   wood_floor:{ name: 'Wooden floor',w: 1, h: 1, cost: { plank: 2 },                      time: 5,   solid: false, floor: true,
                desc: 'Plank flooring.' },

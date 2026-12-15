@@ -3,12 +3,15 @@ import { R, TILE, T, generateTextures, wallTex, doorTex } from './art.js';
 import { ITEMS } from './data/items.js';
 import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
-import { MAPS } from './data/maps.js';
+import { MAPS, getMap } from './data/maps.js';
 import { BUILDINGS } from './data/buildings.js';
-import { S, save, addItem, bestTool, wear, collectJobs, take, has, count, armorReduce, wearEquip, builtCount } from './state.js';
+import { S, save, addItem, bestTool, wear, collectJobs, take, has, count, armorReduce, wearEquip, builtCount, drainSurvival, addXp, levelBonus, refreshEvents, tripCost, hordeSize, buildingMaxHp, buildingHp } from './state.js';
 import { UI } from './ui.js';
 
 const SPEED = 230;
+const SNEAK_SPEED = 0.55, SNEAK_AGGRO = 0.45; // sneaking: slower, but zombies notice you much later
+const DROP_EVERY = [240, 480]; // seconds between supply drops on a dangerous map
+const HORDE_WARN = 20; // seconds of warning before a horde arrives
 const SWING = 420; // ms between hits
 const REACH = 50;
 
@@ -39,9 +42,10 @@ export class WorldScene extends Phaser.Scene {
 
   create() {
     window.SCENE = this;
-    this.mapId = MAPS[S.map] ? S.map : 'home';
+    refreshEvents();
+    this.mapId = getMap(S.map, S.events) ? S.map : 'home';
     S.map = this.mapId;
-    this.def = MAPS[this.mapId];
+    this.def = getMap(this.mapId, S.events);
     const [W, H] = this.def.size;
     this.W = W; this.H = H;
     this.rng = mulberry(this.def.seed);
@@ -49,7 +53,8 @@ export class WorldScene extends Phaser.Scene {
     this.occ = new Uint8Array(W * H);
     this.occluders = []; this.loots = []; this.houseWalls = new Set(); this.nodes = []; this.enemies = []; this.bObjs = new Map(); this.bagObjs = []; this.respawns = [];
     this.lastSwing = 0; this.actionHeld = false; this.facing = { x: 0, y: 1 }; this.walkT = 0;
-    this.placing = null; this.dead = false;
+    this.placing = null; this.dead = false; this.sneak = false; this.drops = []; this.horde = null;
+    this.nextDrop = this.def.safe ? Infinity : Date.now() + (DROP_EVERY[0] + Math.random() * (DROP_EVERY[1] - DROP_EVERY[0])) * 1000;
 
     this.physics.world.setBounds(0, 0, W * TILE, H * TILE);
     this.solids = this.physics.add.staticGroup();
@@ -67,7 +72,7 @@ export class WorldScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
     this.cameras.main.fadeIn(350, 0, 0, 0);
 
-    this.keys = this.input.keyboard ? this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE') : null;
+    this.keys = this.input.keyboard ? this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,C,F') : null;
     this.time.addEvent({ delay: 500, loop: true, callback: () => this.tick() });
     this.time.addEvent({ delay: 10000, loop: true, callback: () => this.savePos() });
 
@@ -299,13 +304,13 @@ export class WorldScene extends Phaser.Scene {
 
   placeNode(type) {
     const def = NODES[type]; const rng = this.rng;
-    const tw = type === 'car' || type === 'container' ? 3 : type === 'drone' ? 2 : 1;
+    const tw = def.tw || (type === 'car' || type === 'container' || type === 'fuselage' ? 3 : type === 'drone' ? 2 : 1);
     for (let tries = 0; tries < 40; tries++) {
       let x, y;
       if (type === 'car' && this.roadTiles.length && rng() < 0.75) { [x, y] = this.roadTiles[Math.floor(rng() * this.roadTiles.length)]; }
       else if (type === 'container' && this.railTiles.length && rng() < 0.6) { [x, y] = this.railTiles[Math.floor(rng() * this.railTiles.length)]; }
       else { x = 1 + Math.floor(rng() * (this.W - 2)); y = 1 + Math.floor(rng() * (this.H - 2)); }
-      if (!this.rectFree(x, y, tw, 1, type === 'car' || type === 'barrel' || type === 'crate' || type === 'container')) continue;
+      if (!this.rectFree(x, y, tw, 1, type === 'car' || type === 'barrel' || type === 'crate' || type === 'container' || type === 'mil_crate')) continue;
       this.markRect(x, y, tw, 1, 1);
       const key = `${type}:${x},${y}`;
       const until = this.def.regrow && S.cut[this.mapId] && S.cut[this.mapId][key];
@@ -322,12 +327,13 @@ export class WorldScene extends Phaser.Scene {
     const x = (tx + tw / 2) * TILE + (tw === 1 ? (Math.random() - 0.5) * 18 : 0);
     const y = (ty + 1) * TILE - 12 + (Math.random() - 0.5) * 10;
     const key = def.textures[Math.floor(Math.random() * def.textures.length)];
-    const spr = this.add.image(x, y, key).setOrigin(0.5, type === 'car' ? 0.82 : type === 'container' ? 0.86 : 0.92).setScale(1 / R).setDepth(y);
-    if ((type === 'car' || type === 'container') && Math.random() < 0.5) spr.setFlipX(true);
+    const flat = def.drink; // ponds lie flat on the ground
+    const spr = this.add.image(x, y, key).setOrigin(0.5, type === 'car' ? 0.82 : type === 'container' ? 0.86 : type === 'fuselage' ? 0.84 : flat ? 0.7 : 0.92).setScale(1 / R).setDepth(flat ? -4 : y);
+    if ((type === 'car' || type === 'container' || type === 'fuselage') && Math.random() < 0.5) spr.setFlipX(true);
     if (def.solid) this.occluders.push(spr);
     const n = { type, def, spr, x, y, tx, ty, tw, hp: def.hp };
     if (def.solid) { const [bw, bh] = def.body; n.z = this.addSolid(x, y - bh / 2 + 4, bw, bh); n.rect = [x - bw / 2, y - bh + 4, bw, bh]; }
-    else n.rect = [x - 18, y - 22, 36, 26];
+    else n.rect = flat ? [x - 58, y - 30, 116, 40] : [x - 18, y - 22, 36, 26];
     if (type === 'drone') {
       n.glow = this.add.image(x, y - 22, 'glow').setScale(1.2).setTint(0x44e0e0).setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 1).setAlpha(0.5);
       this.tweens.add({ targets: n.glow, alpha: 0.15, duration: 700 + Math.random() * 600, yoyo: true, repeat: -1 });
@@ -424,7 +430,8 @@ export class WorldScene extends Phaser.Scene {
       if (def.garden) stage = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1);
       const mask = def.wall ? this.wallMask(b.tx, b.ty, rot, this.placing && this.placing.move) : null;
       objs.push(...this.buildingSprites(b.type, rot, x0, y0, w, h, stage, mask));
-      if (def.wall) zs.push(...this.wallRects(mask, x0, y0).map(([cx, cy, sw, sh]) => this.addSolid(cx, cy, sw, sh)));
+      if (b.broken) objs[0].setTint(0x6a5a50).setAlpha(0.55); // smashed by a horde: no longer blocks anything until repaired
+      if (def.wall && !b.broken) zs.push(...this.wallRects(mask, x0, y0).map(([cx, cy, sw, sh]) => this.addSolid(cx, cy, sw, sh)));
       const bottom = y0 + h;
       if (b.type === 'campfire') {
         const f = this.add.image(x0 + w / 2, bottom - 18, 'flame').setOrigin(0.5, 1).setScale(1 / R).setDepth(bottom + 1);
@@ -446,9 +453,9 @@ export class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: gl, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 }); objs.push(gl);
       }
     }
-    if (def.solid && !(def.wall && done)) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); zs.push(this.addSolid(cx, cy, sw, sh)); }
+    if (def.solid && !(def.wall && done) && !b.broken) { const [cx, cy, sw, sh] = this.solidRect(def, rot, x0, y0, w, h); zs.push(this.addSolid(cx, cy, sw, sh)); }
     if (done && def.solid) this.occluders.push(objs[0]);
-    const door = def.door && done ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', style: doorStyle(def), x: x0 + 32, y: y0 + 32 } : null;
+    const door = def.door && done && !b.broken ? { open: false, img: objs[0], zone: zs[0], dir: rot % 2 ? 'v' : 'h', style: doorStyle(def), x: x0 + 32, y: y0 + 32 } : null;
     this.bObjs.set(b.id, { objs, zs, done, label, stage, door });
   }
   // if the player is inside walls on all four sides, returns that room's box (in world units)
@@ -595,7 +602,7 @@ export class WorldScene extends Phaser.Scene {
     take(P.def.cost);
     const b = { id: S.nextId++, type: P.type, tx: P.tx, ty: P.ty, rot: P.rot, doneAt: Date.now() + P.def.time * 1000 };
     if (P.def.storage) b.store = new Array(P.def.storage).fill(null);
-    S.buildings.push(b); save();
+    S.buildings.push(b); this.giveXp(Math.max(1, Math.round(P.def.time / 10))); save();
     this.drawBuilding(b);
     if (P.def.wall || P.def.door) this.refreshWallsAround(b.tx, b.ty);
     if (P.def.solid) this.nudgePlayerOff(P.tx, P.ty, P.tw, P.th);
@@ -618,10 +625,132 @@ export class WorldScene extends Phaser.Scene {
     const [x, y, w, h] = this.footprint(b); this.burst(x + w / 2, y + h / 2, 0x8a6a44, 10);
   }
 
+  // ---------------------------------------------------------------- horde damage to walls
+  wallNear(x, y, max) {
+    let best = null, bd = max;
+    for (const b of S.buildings) {
+      if (b.broken || b.doneAt > Date.now() || !buildingMaxHp(b)) continue;
+      const d = rectDist(x, y, ...this.footprint(b)); if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  hitBuilding(b, dmg, from) {
+    b.hp = Math.max(0, buildingHp(b) - dmg);
+    const [x, y, w, h] = this.footprint(b);
+    if (from) { from.spr.setAngle(from.spr.flipX ? -12 : 12); this.time.delayedCall(140, () => from.spr.active && from.spr.setAngle(0)); }
+    this.burst(x + w / 2, y + h / 2, 0x8a7a64, 4);
+    const o = this.bObjs.get(b.id); if (o && o.objs[0]) { o.objs[0].setTint(0xff9a8a); this.time.delayedCall(100, () => o.objs[0].active && !b.broken && o.objs[0].clearTint()); }
+    if (b.hp <= 0) {
+      b.broken = true; this.drawBuilding(b); this.refreshWallsAround(b.tx, b.ty);
+      UI.toast(`Your ${BUILDINGS[b.type].name.toLowerCase()} was smashed! Repair it after the horde.`);
+      this.cameras.main.shake(140, 0.004);
+    } else if (!this._wallHitT || this.time.now - this._wallHitT > 4000) { this._wallHitT = this.time.now; this.floatText(x + w / 2, y - 6, `${BUILDINGS[b.type].name} ${Math.ceil(b.hp)}/${buildingMaxHp(b)}`, '#e0b070'); }
+  }
+
+  // ---------------------------------------------------------------- hordes
+  // Off until you switch them on in the menu. When the timer runs out and you are at home,
+  // you get a short warning, then a horde walks in from the edges of the map.
+  checkHorde() {
+    const H0 = S.horde;
+    if (!H0.on || this.horde || this.dead || this.mapId !== 'home' || !H0.next || Date.now() < H0.next) return;
+    this.startHorde();
+  }
+  startHorde() {
+    const wave = S.horde.wave + 1;
+    this.horde = { wave, warnAt: Date.now() + HORDE_WARN * 1000, list: hordeSize(wave), spawned: false, left: 0 };
+    UI.toast(`A zombie horde is coming! Wave ${wave}. Get behind your walls.`);
+    this.cameras.main.shake(300, 0.003);
+  }
+  updateHorde() {
+    const H = this.horde; if (!H) return;
+    const now = Date.now();
+    if (!H.spawned) {
+      const left = (H.warnAt - now) / 1000;
+      UI.setHordeBanner(left > 0 ? `🧟 Horde (wave ${H.wave}) arrives in ${Math.ceil(left)}s` : '');
+      if (left > 0) return;
+      H.spawned = true; H.left = H.list.length;
+      // they come in from all sides, in small groups
+      const W = this.W * TILE, Hh = this.H * TILE; const groups = Math.max(2, Math.ceil(H.list.length / 5));
+      H.list.forEach((type, i) => {
+        const g = i % groups, side = g % 4, t = (g + 0.5) / groups;
+        let x = side === 0 ? t * W : side === 1 ? W - 70 : side === 2 ? (1 - t) * W : 70;
+        let y = side === 0 ? 70 : side === 1 ? t * Hh : side === 2 ? Hh - 70 : (1 - t) * Hh;
+        x += (Math.random() - 0.5) * 120; y += (Math.random() - 0.5) * 120;
+        const e = this.spawnEnemyAt(type, Math.max(40, Math.min(W - 40, x)), Math.max(40, Math.min(Hh - 40, y)));
+        e.horde = true; e.angry = true;
+      });
+    }
+    UI.setHordeBanner(`🧟 Horde wave ${H.wave}: ${H.left} left`);
+  }
+  hordeKill() {
+    const H = this.horde; H.left = this.enemies.filter(e => e.horde).length;
+    if (H.left > 0) return;
+    // beaten! reward and schedule the next one
+    S.horde.wave = H.wave; S.horde.next = Date.now() + S.horde.every * 1000; this.horde = null;
+    UI.setHordeBanner('');
+    const pz = this.player.z;
+    const reward = { cogs: 10 + H.wave * 6, gunpowder: 2 + H.wave, cloth: 3 + H.wave, scrap: 4 + H.wave * 2, metal: 1 + Math.floor(H.wave / 2) };
+    if (H.wave >= 3) reward.steel = Math.floor(H.wave / 3);
+    if (H.wave >= 4) reward.parts = Math.floor(H.wave / 2);
+    this.dropLoot(reward, pz.x + 40, pz.y + 10);
+    this.giveXp(30 + H.wave * 15);
+    UI.toast(`Horde beaten! A reward pile dropped next to you. Next horde in ${fmtTime(S.horde.every)}.`);
+    save();
+  }
+
+  // ---------------------------------------------------------------- supply drops
+  // Now and then a plane drops a crate somewhere on a dangerous map, with a few zombies around it.
+  updateDrops() {
+    const now = Date.now();
+    if (now >= this.nextDrop && !this.dead && this.drops.length < 2) {
+      this.nextDrop = now + (DROP_EVERY[0] + Math.random() * (DROP_EVERY[1] - DROP_EVERY[0])) * 1000;
+      this.spawnDrop();
+    }
+    // keep the arrow pointing at the nearest unopened drop
+    const pz = this.player.z; let best = null, bd = Infinity;
+    this.drops = this.drops.filter(d => !d.node || this.nodes.includes(d.node));
+    for (const d of this.drops) { const dd = Math.hypot(d.x - pz.x, d.y - pz.y); if (dd < bd) { bd = dd; best = d; } }
+    const cam = this.cameras.main;
+    if (!best || cam.worldView.contains(best.x, best.y - 30)) { UI.setDropArrow(null); return; }
+    UI.setDropArrow(Math.atan2(best.y - pz.y, best.x - pz.x), Math.round(bd / TILE));
+  }
+  spawnDrop() {
+    const pz = this.player.z;
+    for (let tries = 0; tries < 80; tries++) {
+      const tx = 3 + Math.floor(Math.random() * (this.W - 7)), ty = 3 + Math.floor(Math.random() * (this.H - 6));
+      if (!this.rectFree(tx - 1, ty - 1, 3, 3, true)) continue;
+      const x = (tx + 0.5) * TILE, y = (ty + 1) * TILE - 12, d = Math.hypot(x - pz.x, y - pz.y);
+      if (d < 500 || d > 1800) continue;
+      this.markRect(tx, ty, 1, 1, 1);
+      const drop = { x, y, node: null }; this.drops.push(drop);
+      UI.toast('A supply drop is coming down! Follow the arrow.');
+      // the plane's shadow sweeps over the map, then the crate floats down on its parachute
+      const sh = this.add.image(pz.x - 900, y - 300, 'plane_shadow').setScale(1 / R).setDepth(1e6 - 5).setAlpha(0.35);
+      this.tweens.add({ targets: sh, x: pz.x + 1400, duration: 3200, onComplete: () => sh.destroy() });
+      const para = this.add.image(x, y - 420, 'parachute').setOrigin(0.5, 1).setScale(1 / R).setDepth(1e6 - 4);
+      this.tweens.add({ targets: para, y, duration: 5000, ease: 'Sine.out', onUpdate: () => { para.x = x + Math.sin(para.y / 40) * 8; }, onComplete: () => {
+        para.destroy();
+        const n = this.spawnNode('airdrop', tx, ty); drop.node = n;
+        this.burst(x, y - 10, 0xc8b890, 14);
+        const guards = 2 + Math.floor(Math.random() * 2) + (this.def.tier >= 2 ? 1 : 0);
+        const pool = this.def.enemies.filter(e => !ENEMIES[e.type].passive).map(e => e.type);
+        for (let k = 0; k < guards && pool.length; k++) { const a = Math.random() * Math.PI * 2; this.spawnEnemyAt(pool[Math.floor(Math.random() * pool.length)], x + Math.cos(a) * 110, y + Math.sin(a) * 80); }
+      } });
+      return;
+    }
+  }
+  setSneak(on) {
+    this.sneak = on; this.player.spr.setAlpha(on ? 0.78 : 1);
+    UI.setSneak(on);
+  }
+
   // ---------------------------------------------------------------- bags (dropped on death)
   renderBags() {
     this.bagObjs.forEach(o => { o.img.destroy(); o.gl.destroy(); });
     this.bagObjs = [];
+    // a bag from a temporary zone that disappeared waits for you next to the signpost at home
+    let k = 0;
+    for (const bag of S.bags) if (bag.map === this.mapId && bag.x == null) { bag.x = this.sign.x + 60 + (k % 3) * 34; bag.y = this.sign.y + 10 + Math.floor(k / 3) * 30; k++; }
     for (const bag of S.bags) if (bag.map === this.mapId) {
       const img = this.add.image(bag.x, bag.y, 'bag').setOrigin(0.5, 0.9).setScale(1 / R).setDepth(bag.y);
       const gl = this.add.image(bag.x, bag.y - 10, 'glow').setScale(1.3).setTint(0xf0d060).setBlendMode(Phaser.BlendModes.ADD).setDepth(bag.y + 1);
@@ -639,12 +768,17 @@ export class WorldScene extends Phaser.Scene {
     this.zGroupCollider = true;
   }
   spawnEnemy(type, minDist) {
-    const def = ENEMIES[type];
     for (let tries = 0; tries < 60; tries++) {
       const tx = 2 + Math.floor(Math.random() * (this.W - 4)), ty = 2 + Math.floor(Math.random() * (this.H - 4));
       const o = this.occ[ty * this.W + tx]; if (o === 1 || o === 3) continue;
       const x = tx * TILE + 32, y = ty * TILE + 32;
       if (Math.hypot(x - this.player.z.x, y - this.player.z.y) < minDist) continue;
+      return this.spawnEnemyAt(type, x, y);
+    }
+  }
+  spawnEnemyAt(type, x, y) {
+    {
+      const def = ENEMIES[type];
       const z = this.add.zone(x, y, 24, 14);
       this.physics.add.existing(z);
       z.body.setCollideWorldBounds(true);
@@ -660,14 +794,22 @@ export class WorldScene extends Phaser.Scene {
   }
   updateEnemies(dt, now) {
     const pz = this.player.z;
+    const aggroK = this.sneak ? SNEAK_AGGRO : 1;
     for (const e of this.enemies) {
       const dx = pz.x - e.z.x, dy = pz.y - e.z.y, d = Math.hypot(dx, dy);
       let vx = 0, vy = 0;
-      const chase = e.def.passive ? e.angry && d < 520 : d < e.def.aggro || e.angry && d < e.def.aggro * 2;
+      // horde zombies always come for you; others when you get close, or when they heard a gunshot
+      const chase = e.horde || (e.def.passive ? e.angry && d < 520 : d < e.def.aggro * aggroK || e.angry && d < e.def.aggro * 2 || (e.alertT && now < e.alertT));
       if (!this.dead && chase) {
         e.angry = true;
         if (d > 40) { vx = dx / d * e.def.speed; vy = dy / d * e.def.speed; }
         else if (now - e.lastHit > e.def.rate * 1000) { e.lastHit = now; this.hurtPlayer(e.def.dmg, e); }
+        // a horde zombie stuck against your wall starts smashing it
+        if (e.horde && d > 40 && now - e.lastHit > e.def.rate * 1000) {
+          const bl = e.z.body.blocked, stuck = bl.left || bl.right || bl.up || bl.down || (e.lastPos && Math.hypot(e.z.x - e.lastPos.x, e.z.y - e.lastPos.y) < 0.6);
+          if (stuck) { const w = this.wallNear(e.z.x, e.z.y, 70); if (w) { e.lastHit = now; this.hitBuilding(w, e.def.dmg, e); } }
+        }
+        e.lastPos = { x: e.z.x, y: e.z.y };
         // un-stick: slide sideways if blocked
         const b = e.z.body.blocked;
         if ((b.left || b.right) && Math.abs(vx) > Math.abs(vy) * 0.3) vy = (vy >= 0 ? 1 : -1) * e.def.speed;
@@ -707,6 +849,7 @@ export class WorldScene extends Phaser.Scene {
   }
   die() {
     if (this.dead) return; this.dead = true;
+    if (this.horde) { S.horde.next = Date.now() + S.horde.every * 1000; this.horde = null; UI.setHordeBanner(''); } // the horde moves on; it comes back next time
     // armor and the ranged weapon you wear go into the bag too
     const items = [...S.inv.filter(Boolean), ...Object.values(S.equip).filter(Boolean)];
     for (const k in S.equip) S.equip[k] = null;
@@ -751,8 +894,9 @@ export class WorldScene extends Phaser.Scene {
     if (t.kind === 'bag') return ['Pick up', 'bag'];
     if (t.kind === 'loot') return ['Open', 'loot'];
     if (t.kind === 'travel') return ['Travel', 'travel'];
-    if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : d.rain ? 'Water' : 'Edit', 'building']; }
+    if (t.kind === 'building') { const d = BUILDINGS[t.obj.type]; return [t.obj.doneAt > Date.now() ? 'Building…' : t.obj.broken ? 'Repair' : d.station ? 'Craft' : d.storage ? 'Open' : d.garden ? 'Garden' : d.well ? 'Drink' : d.rain ? 'Water' : 'Edit', 'building']; }
     const n = t.obj;
+    if (n.def.drink) return ['Drink', 'drink'];
     const verb = n.def.tool === 'axe' ? 'Chop' : n.type === 'rock' ? 'Mine' : n.def.tool === 'pick' ? 'Salvage' : n.type === 'crate' ? 'Search' : 'Gather';
     return [verb, n.type];
   }
@@ -763,6 +907,7 @@ export class WorldScene extends Phaser.Scene {
     if (t.kind === 'bag') return UI.openBag(t.obj.bag);
     if (t.kind === 'loot') return this.openLootPile(t.obj);
     if (t.kind === 'node' && t.obj.def.container) return this.openContainer(t.obj);
+    if (t.kind === 'node' && t.obj.def.drink) return this.drink();
     if (t.kind === 'travel') return UI.openTravel();
     if (t.kind === 'building') return UI.openBuilding(t.obj);
     this.actionHeld = true; this.doRepeatable(t);
@@ -795,7 +940,26 @@ export class WorldScene extends Phaser.Scene {
     this.swingFx(e.z.x, e.z.y - 30);
     const w = bestTool('weapon');
     const broke = wear(w.slot); if (broke) UI.toast(`Your ${broke} broke!`);
-    this.damageEnemy(e, w.weapon, 260);
+    // sneaking up on a zombie that hasn't noticed you: double damage
+    const sneaky = this.sneak && !e.angry && !e.def.passive;
+    let dmg = Math.round(w.weapon * (1 + levelBonus().dmg) * (sneaky ? 2 : 1));
+    if (sneaky) this.floatText(e.z.x, e.z.y - 92, 'Sneak attack!', '#f0d060');
+    this.damageEnemy(e, dmg, 260);
+  }
+  // drink from a pond or the well: fills the water bar
+  drink() {
+    if (S.thirst >= 99.5) { UI.toast('You are not thirsty.'); return; }
+    const g = Math.min(35, 100 - S.thirst); S.thirst += g;
+    this.floatText(this.player.z.x, this.player.z.y - 80, `+${Math.round(g)} water`, '#8ac8f0');
+    this.burst(this.player.z.x + this.facing.x * 30, this.player.z.y + this.facing.y * 20, 0x6aa0d0, 6);
+    UI.refresh();
+  }
+  // XP with a little celebration when you level up
+  giveXp(n) {
+    const ups = addXp(n); if (!ups) return;
+    const pz = this.player.z;
+    this.floatText(pz.x, pz.y - 100, `Level ${S.level}!`, '#f0d060'); this.burst(pz.x, pz.y - 40, 0xf0d060, 18);
+    UI.toast(`Survivor level ${S.level}! Max health ${S.maxHp}. Damage and crafting speed went up.`); save(); UI.refresh();
   }
   damageEnemy(e, dmg, knock = 0) {
     if (!this.enemies.includes(e)) return;
@@ -826,8 +990,20 @@ export class WorldScene extends Phaser.Scene {
     this.faceTo(tgt.z.x, tgt.z.y);
     const sx = pz.x, sy = pz.y - 34, tx = tgt.z.x, ty = tgt.z.y - 30;
     const p = this.add.image(sx, sy, r.proj).setScale(1 / R).setDepth(1e6).setRotation(Math.atan2(ty - sy, tx - sx));
+    const dmg = Math.round(r.dmg * (1 + levelBonus().dmg));
     this.tweens.add({ targets: p, x: tx, y: ty, duration: Math.max(60, Math.hypot(tx - sx, ty - sy) / r.speed * 1000),
-      onComplete: () => { p.destroy(); this.damageEnemy(tgt, r.dmg, 120); } });
+      onComplete: () => {
+        p.destroy();
+        if (r.spread) for (const o of [...this.enemies]) if (o !== tgt && Math.hypot(o.z.x - tgt.z.x, o.z.y - tgt.z.y) < r.spread) this.damageEnemy(o, Math.round(dmg / 2), 80);
+        this.damageEnemy(tgt, dmg, r.spread ? 200 : 120);
+      } });
+    if (r.noise) { // a gunshot: muzzle flash, and every zombie in earshot comes for you
+      const a = Math.atan2(ty - sy, tx - sx);
+      const fl = this.add.image(sx + Math.cos(a) * 26, sy + Math.sin(a) * 26, 'glow').setScale(0.7).setTint(0xffd070).setBlendMode(Phaser.BlendModes.ADD).setDepth(1e6);
+      this.tweens.add({ targets: fl, alpha: 0, scale: 1.1, duration: 90, onComplete: () => fl.destroy() });
+      this.cameras.main.shake(70, 0.0025);
+      for (const e of this.enemies) if (!e.def.passive && Math.hypot(e.z.x - pz.x, e.z.y - pz.y) < r.noise) e.alertT = now + 9000;
+    }
     UI.refresh();
   }
   killEnemy(e) {
@@ -836,6 +1012,8 @@ export class WorldScene extends Phaser.Scene {
     const spr = e.spr; e.bar.destroy(); e.z.destroy();
     this.tweens.add({ targets: spr, alpha: 0, angle: 90, duration: 500, onComplete: () => spr.destroy() });
     S.stats.kills++;
+    this.giveXp(Math.max(2, Math.round(e.def.hp / 8)));
+    if (e.horde && this.horde) this.hordeKill();
     if (e.def.direct) this.giveDrops(rollDrops(e.def.drops), e.z.x, e.z.y - 50);
     else this.dropLoot(rollDrops(e.def.drops), e.z.x, e.z.y);
   }
@@ -854,6 +1032,9 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: n.spr, x: { from: n.x + 3, to: n.x }, duration: 120, ease: 'Bounce.out' });
     this.burst(n.x, n.y - 20, def.tool === 'axe' ? 0x8a6a44 : def.tool === 'pick' ? 0x9a9890 : 0x6a8a40, 4);
     const drops = rollDrops(def.hit, dmg);
+    // survivor level: a small chance of one extra item
+    const keys = Object.keys(drops); if (keys.length && Math.random() < levelBonus().yield) { const k = keys[Math.floor(Math.random() * keys.length)]; drops[k]++; }
+    this.giveXp(n.hp <= 0 ? 3 : 1);
     if (n.hp <= 0) {
       this.depleteNode(n);
       // gathering goes straight into the backpack; only nodes marked lootPile leave a pile to pick from
@@ -874,7 +1055,7 @@ export class WorldScene extends Phaser.Scene {
       const at = Date.now() + this.def.regrow * 1000;
       (S.cut[this.mapId] = S.cut[this.mapId] || {})[n.key] = at;
       this.respawns.push({ n, at });
-    } else this.respawns.push({ n, at: Date.now() + 240 * 1000 });
+    } else if (!this.def.event && n.type !== 'airdrop') this.respawns.push({ n, at: Date.now() + 240 * 1000 }); // temporary zones and supply drops don't refill
   }
   // turn a drop list into stacks; cogs go straight to the wallet
   toStacks(drops, x, y) {
@@ -899,7 +1080,7 @@ export class WorldScene extends Phaser.Scene {
     UI.openLoot('Loot', l.items, store => { if (!store.length) { this.loots.splice(this.loots.indexOf(l), 1); l.img.destroy(); l.gl.destroy(); } });
   }
   openContainer(n) {
-    if (!n.items) { n.items = this.toStacks(rollDrops(n.def.done), n.x, n.y); this.faceTo(n.x, n.y); UI.refresh(); }
+    if (!n.items) { n.items = this.toStacks(rollDrops(n.def.done), n.x, n.y); this.faceTo(n.x, n.y); this.giveXp(n.type === 'crate' ? 3 : 8); UI.refresh(); }
     if (!n.items.length) { UI.toast('Empty.'); this.depleteNode(n); return; }
     UI.openLoot(n.def.name, n.items, store => { if (!store.length) this.depleteNode(n); });
   }
@@ -930,6 +1111,8 @@ export class WorldScene extends Phaser.Scene {
   // ---------------------------------------------------------------- travel
   travel(mapId) {
     if (this.dead) return;
+    const to = getMap(mapId, S.events); if (!to) { UI.toast('That place is gone.'); return; }
+    const c = tripCost(this.def.pos, to.pos); S.hunger = Math.max(0, S.hunger - c.hunger); S.thirst = Math.max(0, S.thirst - c.thirst);
     this.savePos();
     S.map = mapId; S.pos = null; save();
     this.cameras.main.fadeOut(300, 0, 0, 0);
@@ -950,12 +1133,23 @@ export class WorldScene extends Phaser.Scene {
         else if (!o.done && o.label) o.label.setText(fmtTime((b.doneAt - now) / 1000));
         if (def.garden && o.done) { const st = !b.plantedAt ? 0 : (now - b.plantedAt >= def.garden.grow * 1000 ? 2 : 1); if (o.stage !== st) this.drawBuilding(b); }
       }
-      if (S.hp < S.maxHp && !this.dead) {
-        // a finished bed makes healing at home three times faster
+      if (S.hp < S.maxHp && !this.dead && S.hunger > 0 && S.thirst > 0) {
+        // a finished bed makes healing at home three times faster (you need some food and water in you)
         const bed = S.buildings.some(b => BUILDINGS[b.type].bed && b.doneAt <= now);
         S.hp = Math.min(S.maxHp, S.hp + (bed ? 1.5 : 0.5));
       }
     }
+    if (!this.dead) {
+      const was = [S.hunger, S.thirst];
+      drainSurvival(0.5, this.mapId === 'home');
+      if (was[0] > 20 && S.hunger <= 20) UI.toast('You are getting hungry. Eat something.');
+      if (was[1] > 20 && S.thirst <= 20) UI.toast('You are getting thirsty. Drink water or tea, or find a pond.');
+      if (was[0] > 0 && S.hunger <= 0) UI.toast('Starving! You slowly lose health until you eat.');
+      if (was[1] > 0 && S.thirst <= 0) UI.toast('Parched! You slowly lose health until you drink.');
+    }
+    if (this.mapId === 'home') { this.checkHorde(); this.updateHorde(); }
+    else this.updateDrops();
+    if (this.def.event && Date.now() > this.def.event.until && !this._evGoneT) { this._evGoneT = 1; UI.toast('This place is about to disappear from the map. Leave when you are ready; your things are safe.'); }
     // respawn nodes when the player is not right next to the spot
     const t = Date.now();
     for (const r of [...this.respawns]) {
@@ -978,15 +1172,19 @@ export class WorldScene extends Phaser.Scene {
       const ky = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
       if (kx || ky) { const l = Math.hypot(kx, ky); jx = kx / l; jy = ky / l; }
       if (Phaser.Input.Keyboard.JustDown(k.SPACE)) this.actionPress();
+      if (Phaser.Input.Keyboard.JustDown(k.C)) this.setSneak(!this.sneak);
+      if (Phaser.Input.Keyboard.JustDown(k.F)) { this.shootHeld = true; this.shoot(); }
+      if (Phaser.Input.Keyboard.JustUp(k.F)) this.shootHeld = false;
       if (Phaser.Input.Keyboard.JustUp(k.SPACE)) this.actionRelease();
     }
     const mag = Math.min(1, Math.hypot(jx, jy));
-    pz.body.setVelocity(jx * SPEED, jy * SPEED);
+    const spd = SPEED * (this.sneak ? SNEAK_SPEED : 1);
+    pz.body.setVelocity(jx * spd, jy * spd);
     if (mag > 0.15) {
       this.walkT += delta * mag;
       const l = Math.hypot(jx, jy); this.facing = { x: jx / l, y: jy / l };
       if (Math.abs(jx) > 0.1) spr.setFlipX(jx < 0);
-      spr.setTexture('player' + (1 + (Math.floor(this.walkT / 170) % 2)));
+      spr.setTexture('player' + (1 + (Math.floor(this.walkT / (this.sneak ? 260 : 170)) % 2)));
     } else spr.setTexture('player0');
     spr.setPosition(pz.x, pz.y + 7).setDepth(pz.y + 7);
 

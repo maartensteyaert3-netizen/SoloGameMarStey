@@ -6,13 +6,16 @@
 //   color    : used for the fallback icon if no custom icon is drawn in art.js
 //   food     : (optional) health restored when eaten
 //   heal     : (optional) same as food, for medical items
+//   hunger   : (optional) how much it fills your food bar (0-100)
+//   thirst   : (optional) how much it fills your water bar (0-100)
 //   tool     : (optional) 'axe' (trees) or 'pick' (rocks, wrecks); power = damage to that node type
 //   weapon   : (optional) damage dealt to enemies
 //   durability: (optional) number of uses before it breaks. Kept LONG on purpose.
 //   armor    : (optional) { slot: 'head' | 'body' | 'feet', reduce: 0.1 } = takes 10% less damage
 //   ranged   : (optional) { dmg, range, rate (seconds between shots), ammo: item id, speed, proj: texture }
 //              Goes in the ranged slot; the Shoot button aims at the nearest enemy automatically.
-//              Firearms later: same thing with ammo: 'bullets', a faster speed and their own projectile.
+//              noise : (optional) firearms are loud: zombies this close (world units) hear it and come for you
+//              spread: (optional) shotgun: enemies this close to the target also take half damage
 //   bag      : (optional) using it grows your backpack to this many slots (one-time upgrade)
 //   tier     : (optional) material tier, shown in menus (1 = basic, 2 = hardwood/steel/tanned, 3 = ironwood/alloy/weave)
 //
@@ -30,7 +33,9 @@ export const ITEMS = {
   iron_ore:  { name: 'Iron ore',      stack: 50, color: '#8a6a5a', desc: 'Mined from ore rocks in Pine Hollow. Smelt into metal bars.' },
   leather:   { name: 'Leather',       stack: 40, color: '#8a5a3a', desc: 'From wild boars.' },
   herbs:     { name: 'Herbs',         stack: 40, color: '#6a9a5a', desc: 'Found in shrubs. Brew into tea.' },
-  water:     { name: 'Water',         stack: 20, color: '#5a8ab8', desc: 'Collected by the rain collector at home.' },
+  water:     { name: 'Water',         stack: 20, color: '#5a8ab8', thirst: 40, desc: 'Drink for +40 water. From the rain collector or the well at home.' },
+  sulfur:    { name: 'Sulfur',        stack: 50, color: '#d8c040', desc: 'Yellow crystals from coal seams, barrels and military crates. For gunpowder.' },
+  gunpowder: { name: 'Gunpowder',     stack: 60, color: '#3a3a36', desc: 'Charcoal and sulfur, ground fine. Used to make ammo.' },
   power_cell:{ name: 'Power cell',    stack: 10, color: '#44e0e0', desc: 'Stored energy for tech gear.' },
   arrow:     { name: 'Arrow',         stack: 60, color: '#b09a6a', desc: 'Ammo for the bow.' },
 
@@ -56,16 +61,17 @@ export const ITEMS = {
   weave:     { name: 'Ballistic weave', stack: 30, color: '#3a4a3a', tier: 3, desc: 'Synthetic fiber woven tight on the loom II.' },
 
   // --- food & healing ---
-  berries:   { name: 'Berries',       stack: 30, color: '#a03040', food: 6,  desc: 'Eat for +6 health.' },
-  mushroom:  { name: 'Mushroom',      stack: 30, color: '#b89a7a', food: 3,  desc: 'Better cooked.' },
-  grilled_mushroom: { name: 'Grilled mushroom', stack: 20, color: '#8a5a30', food: 20, desc: 'Eat for +20 health.' },
-  stew:      { name: 'Forest stew',   stack: 10, color: '#7a4a2a', food: 45, desc: 'Eat for +45 health.' },
-  raw_meat:  { name: 'Raw meat',      stack: 20, color: '#b04a4a', food: 2,  desc: 'Cook it at the campfire.' },
-  grilled_meat: { name: 'Grilled meat', stack: 20, color: '#7a3a1a', food: 25, desc: 'Eat for +25 health.' },
-  meat_stew: { name: 'Meat stew',     stack: 10, color: '#6a3a1a', food: 60, desc: 'Eat for +60 health.' },
-  berry_jam: { name: 'Berry jam',     stack: 10, color: '#a02a4a', food: 35, desc: 'Eat for +35 health.' },
-  herbal_tea:{ name: 'Herbal tea',    stack: 10, color: '#7a9a4a', food: 20, desc: 'Drink for +20 health.' },
-  canned_food:{ name: 'Canned food',  stack: 10, color: '#9aa0a8', food: 30, desc: 'Eat for +30 health.' },
+  berries:   { name: 'Berries',       stack: 30, color: '#a03040', food: 6, hunger: 6, thirst: 4,  desc: 'Eat for +6 health.' },
+  mushroom:  { name: 'Mushroom',      stack: 30, color: '#b89a7a', food: 3, hunger: 4,  desc: 'Better cooked.' },
+  grilled_mushroom: { name: 'Grilled mushroom', stack: 20, color: '#8a5a30', food: 20, hunger: 18, desc: 'Eat for +20 health.' },
+  stew:      { name: 'Forest stew',   stack: 10, color: '#7a4a2a', food: 45, hunger: 40, thirst: 15, desc: 'Eat for +45 health.' },
+  raw_meat:  { name: 'Raw meat',      stack: 20, color: '#b04a4a', food: 2, hunger: 6,  desc: 'Cook it at the campfire.' },
+  grilled_meat: { name: 'Grilled meat', stack: 20, color: '#7a3a1a', food: 25, hunger: 30, desc: 'Eat for +25 health.' },
+  meat_stew: { name: 'Meat stew',     stack: 10, color: '#6a3a1a', food: 60, hunger: 50, thirst: 20, desc: 'Eat for +60 health.' },
+  berry_jam: { name: 'Berry jam',     stack: 10, color: '#a02a4a', food: 35, hunger: 25, thirst: 5, desc: 'Eat for +35 health.' },
+  herbal_tea:{ name: 'Herbal tea',    stack: 10, color: '#7a9a4a', food: 20, thirst: 35, desc: 'Drink for +20 health.' },
+  canned_food:{ name: 'Canned food',  stack: 10, color: '#9aa0a8', food: 30, hunger: 35, thirst: 5, desc: 'Eat for +30 health.' },
+  mre:       { name: 'Field ration',  stack: 10, color: '#6a6a3a', food: 20, hunger: 50, thirst: 20, desc: 'Sealed military meal. Fills you right up.' },
   bandage:   { name: 'Bandage',       stack: 10, color: '#e8e0d0', heal: 40, desc: 'Use for +40 health.' },
   berry_seeds:{ name: 'Berry seeds',  stack: 30, color: '#5a3a2a', desc: 'Plant in a garden bed at home.' },
 
@@ -94,6 +100,16 @@ export const ITEMS = {
   crossbow:    { name: 'Crossbow',     stack: 1, color: '#6a4a2e', durability: 2000, tier: 2, ranged: { dmg: 32, range: 500, rate: 1.1, ammo: 'bolt', speed: 900, proj: 'proj_arrow' },
                  desc: 'Equip it, then use the Shoot button. Hits much harder than the bow. Uses bolts.' },
   bolt:        { name: 'Crossbow bolt', stack: 60, color: '#7a8a9a', tier: 2, desc: 'Ammo for the crossbow.' },
+  // firearms: loud (zombies nearby hear the shot), ammo crafted at the workbench
+  pistol:      { name: 'Pistol',       stack: 1, color: '#3a3e42', durability: 2500, tier: 1, ranged: { dmg: 24, range: 480, rate: 0.45, ammo: 'pistol_ammo', speed: 1700, proj: 'proj_bullet', noise: 650 },
+                 desc: 'Equip it, then use the Shoot button. Fast and handy. Loud: nearby zombies come running.' },
+  shotgun:     { name: 'Shotgun',      stack: 1, color: '#5a4a3a', durability: 2500, tier: 2, ranged: { dmg: 46, range: 300, rate: 1.0, ammo: 'shells', speed: 1400, proj: 'proj_bullet', noise: 850, spread: 75 },
+                 desc: 'Short range, huge damage, and it hits zombies standing close to your target too. Very loud.' },
+  rifle:       { name: 'Hunting rifle', stack: 1, color: '#4a3a2a', durability: 5000, tier: 3, ranged: { dmg: 85, range: 700, rate: 1.4, ammo: 'rifle_ammo', speed: 2200, proj: 'proj_bullet', noise: 950 },
+                 desc: 'Long range and hits like a truck. Slow to reload. Very loud.' },
+  pistol_ammo: { name: 'Pistol rounds', stack: 90, color: '#c8a84a', desc: 'Ammo for the pistol.' },
+  shells:      { name: 'Shotgun shells', stack: 60, color: '#a03a2a', tier: 2, desc: 'Ammo for the shotgun.' },
+  rifle_ammo:  { name: 'Rifle rounds',  stack: 60, color: '#b09040', tier: 3, desc: 'Ammo for the hunting rifle.' },
   shock_baton: { name: 'Shock baton',  stack: 1, color: '#3cc8c8', weapon: 45, durability: 2000, desc: 'Salvaged tech. Crackles with power.' },
 
   // --- armor (equip from the backpack; drops in your death bag like everything else) ---

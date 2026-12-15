@@ -27,17 +27,25 @@ export const RECIPES = [
   { out: 'bow',         count: 1, needs: { wood: 4, rope: 2 },                     time: 40,  station: 'workbench' },
   { out: 'crowbar',     count: 1, needs: { metal: 2, scrap: 3 },                   time: 60,  station: 'workbench' },
   { out: 'power_cell',  count: 1, needs: { parts: 3, metal: 1, scrap: 2 },         time: 90,  station: 'workbench' },
+  // firearms and ammo
+  { out: 'gunpowder',   count: 3, needs: { coal: 1, sulfur: 1 },                   time: 20,  station: 'workbench' },
+  { out: 'pistol',      count: 1, needs: { metal: 6, plank: 2, parts: 1, rope: 1 }, time: 300, station: 'workbench' },
+  { out: 'pistol_ammo', count: 10, needs: { metal: 1, gunpowder: 2 },              time: 30,  station: 'workbench' },
   { out: 'shock_baton', count: 1, needs: { metal: 4, parts: 6, cloth: 2 },         time: 300, station: 'workbench' },
   // workbench, tier 2
   { out: 'steel_axe',     count: 1,  needs: { steel: 3, beam: 2, tanned_leather: 1 }, time: 240, station: 'workbench' },
   { out: 'steel_pick',    count: 1,  needs: { steel: 4, beam: 2, tanned_leather: 1 }, time: 240, station: 'workbench' },
   { out: 'steel_cleaver', count: 1,  needs: { steel: 4, beam: 1, tanned_leather: 1 }, time: 240, station: 'workbench' },
   { out: 'crossbow',      count: 1,  needs: { beam: 3, steel: 2, rope: 3 },           time: 180, station: 'workbench' },
+  { out: 'shotgun',       count: 1,  needs: { steel: 5, beam: 3, parts: 2 },           time: 480, station: 'workbench' },
+  { out: 'shells',        count: 6,  needs: { scrap: 2, gunpowder: 2, cloth: 1 },      time: 30,  station: 'workbench' },
   { out: 'bolt',          count: 10, needs: { beam: 1, steel: 1 },                    time: 30,  station: 'workbench' },
 
   // workbench II (upgrade the workbench), tier 3
   { out: 'alloy_axe',   count: 1, needs: { alloy: 3, laminate: 2, weave: 1 }, time: 480, station: 'workbench2' },
   { out: 'alloy_pick',  count: 1, needs: { alloy: 4, laminate: 2, weave: 1 }, time: 480, station: 'workbench2' },
+  { out: 'rifle',       count: 1, needs: { alloy: 4, laminate: 2, steel: 2, parts: 3 }, time: 600, station: 'workbench2' },
+  { out: 'rifle_ammo',  count: 8, needs: { steel: 1, gunpowder: 3 },                time: 40,  station: 'workbench2' },
   { out: 'alloy_sabre', count: 1, needs: { alloy: 5, laminate: 1, weave: 1 }, time: 480, station: 'workbench2' },
 
   // campfire
