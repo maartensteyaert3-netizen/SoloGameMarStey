@@ -74,7 +74,7 @@ export class Atmosphere {
       }
       f.x += f.vx * delta / 1000; f.alpha = Math.min(f.base, f.alpha + delta / 8000);
     }
-    this.lighting();
+    if (this.no2dLight) { if (this.rt) this.rt.setVisible(false); } else this.lighting();
   }
   lighting() {
     const s = this.scene, cam = s.cameras.main, v = cam.worldView;

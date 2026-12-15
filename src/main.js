@@ -12,12 +12,16 @@ const size = () => [Math.round(window.innerWidth * DPR), Math.round(window.inner
 UI.init();
 document.getElementById('cog-ico').src = itemIcon('cogs');
 
+// 3D world unless the device can't do WebGL or ?2d is in the address
+import { webglOK } from './view3d.js';
+window.USE3D = webglOK() && !/[?&]2d\b/.test(location.search);
+
 const [w, h] = size();
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: w, height: h,
-  backgroundColor: '#14160f',
+  backgroundColor: '#14160f', transparent: !!window.USE3D,
   physics: { default: 'arcade', arcade: { debug: false } },
   scale: { mode: Phaser.Scale.NONE, zoom: 1 / DPR },
   render: { antialias: true, pixelArt: false, powerPreference: 'high-performance' },
