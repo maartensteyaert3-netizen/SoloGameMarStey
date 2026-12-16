@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILE, R } from './art.js';
 import { darkness, dayTime } from './atmos.js';
 
@@ -31,13 +32,19 @@ function loadModels() {
 }
 // Tone the bright low-poly packs down to the game's muted, gritty palette.
 const RECOLOR = {
-  leafsGreen: 0x6a8a3a, leafsDark: 0x4e6a2e, leafsFall: 0x8a6a2e, woodBark: 0x5a4330, wood: 0x6a5038, dirt: 0x8a8578, grass: 0x56693a, stone: 0x77746c, metalRed: 0x6e3c28, metal: 0x5a5e62, DarkWood: 0x3a2a1e, Wood: 0x5a4230,
+  leafsGreen: 0x6a8a3a, leafsDark: 0x4e6a2e, leafsFall: 0x8a6a2e, woodBark: 0x5a4330, woodBarkDark: 0x4a382a, wood: 0x6a5038, dirt: 0x8a8578, grass: 0x56693a, stone: 0x77746c, metalRed: 0x6e3c28, metal: 0x5a5e62, DarkWood: 0x3a2a1e, Wood: 0x5a4230,
 };
 function prepModel(name, root) {
   root.traverse(m => {
     if (!m.isMesh) return;
     m.castShadow = true; m.receiveShadow = true;
     const mats = Array.isArray(m.material) ? m.material : [m.material];
+    // foliage: break up the flat facets with per-vertex light/dark variation (reads as leaf clusters)
+    if (mats.length === 1 && /leaf|leafs/i.test(mats[0].name) && !m.geometry.userData.leafy) {
+      const g = m.geometry, n = g.attributes.position.count, c = new Float32Array(n * 3), p = g.attributes.position;
+      for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const v = 0.78 + 0.32 * (0.5 + 0.5 * Math.sin(x * 9.1 + y * 7.3) * Math.cos(z * 8.7 - y * 5.1)) + (y * 0.04); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.userData.leafy = true; mats[0].vertexColors = true;
+    }
     for (const mt of mats) {
       if (!mt || mt.userData.prepped) continue; mt.userData.prepped = true;
       if (RECOLOR[mt.name] != null) mt.color.setHex(RECOLOR[mt.name]);
@@ -61,8 +68,6 @@ function cloneModel(name) {
 
 // texture key -> model. `fit` scales the model to fill this share of the 2D sprite's box.
 const MODEL_OF = {
-  tree_oak: { m: 'tree_oak', fit: 1.05 }, tree_oak2: { m: 'tree_fat', fit: 1.0 }, tree_pine: { m: 'tree_pine_tall', fit: 1.1 },
-  tree_bigoak: { m: 'tree_oak', fit: 1.15, col: { leafsGreen: 0x445e28 } }, tree_ironwood: { m: 'tree_dark', fit: 1.1, col: { leafsGreen: 0x5a3a2a, leafsDark: 0x4a3024, woodBark: 0x3a2420 } },
   rock: { m: 'rock_large', fit: 0.95 }, rock2: { m: 'rock_tall', fit: 0.95 }, ore: { m: 'rock_large', fit: 0.95, col: { dirt: 0x8a5a3e } },
   coal: { m: 'rock_large', fit: 0.95, col: { dirt: 0x3a3a3c, grass: 0x2a2a2a } }, rock_ti: { m: 'rock_tall', fit: 0.95, col: { dirt: 0x7a8a9a } },
   bush: { m: 'bush_large', fit: 0.95 }, shrub: { m: 'bush', fit: 0.9 }, mushrooms: { m: 'mushroom_red', fit: 0.6 },
@@ -81,6 +86,138 @@ const CHAR_OF = {
 const HELD_OFF = 0.12;
 const OVERLAY_KEYS = new Set(['ring', 'glow', 'chip', 'proj_arrow', 'proj_bullet', 'leafp', 'dustp', 'fogcloud', 'flame', '__DEFAULT', '__MISSING']);
 const WALL_STYLE = { concrete: 0x7e7a70, brick: 0x8a5a48, cabin: 0x6e5840, wood: 0x7a5e40, hardwood: 0x5e4630, stone: 0x86827a, metal: 0x7a8088, alloy: 0x9aa4ae, fence: 0x7a5e40 };
+
+
+// ---------------------------------------------------------------- procedural props
+// Things no free model covers, built from simple shapes with the game's own wall textures.
+// Geometry is shared between copies; materials are cloned per copy (they fade separately).
+const PGEO = {};
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// bare, dead tree: tapering trunk and forked branches, merged into one mesh
+function deadTreeGeo(v) {
+  const k = 'deadtree' + v; if (PGEO[k]) return PGEO[k];
+  const r = rng(91 + v * 17), parts = [];
+  const limb = (from, dir, len, rad, depth) => {
+    const g = new THREE.CylinderGeometry(rad * 0.62, rad, len, 5, 1); g.translate(0, len / 2, 0);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    g.applyQuaternion(q); g.translate(from.x, from.y, from.z); parts.push(g);
+    if (depth <= 0) return;
+    const end = from.clone().add(dir.clone().normalize().multiplyScalar(len));
+    const n = depth === 3 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = r() * Math.PI * 2, tilt = 0.5 + r() * 0.6;
+      const d = dir.clone().normalize().multiplyScalar(1 - tilt * 0.5).add(new THREE.Vector3(Math.cos(a) * tilt, 0.15, Math.sin(a) * tilt));
+      const at = depth === 3 && i > 0 ? from.clone().add(dir.clone().normalize().multiplyScalar(len * (0.55 + r() * 0.3))) : end;
+      limb(at, d, len * (0.55 + r() * 0.2), rad * 0.6, depth - 1);
+    }
+  };
+  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3((r() - 0.5) * 0.2, 1, (r() - 0.5) * 0.2), 2.2, 0.26, 3);
+  // root flare
+  const fl = new THREE.CylinderGeometry(0.26, 0.42, 0.3, 6); fl.translate(0, 0.15, 0); parts.push(fl);
+  return (PGEO[k] = mergeGeometries(parts.map(g => g.toNonIndexed())));
+}
+const PMAT = {};
+function pmat(name, make) { return PMAT[name] || (PMAT[name] = make()); }
+function mesh(geo, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
+function pbox(w, h, d) { const k = 'box' + [w, h, d]; return PGEO[k] || (PGEO[k] = worldBox(w, h, d)); }
+// broadleaf tree: tapered trunk with a few limbs, canopy of jittered leaf clumps with
+// light tops and dark undersides (vertex colours), so it reads as foliage, not one blob
+function leafTreeGeo(v, spread = 1) {
+  const k = 'leaftree' + v + '_' + spread; if (PGEO[k]) return PGEO[k];
+  const r = rng(311 + v * 29), wood = [], leaves = [];
+  const tr = new THREE.CylinderGeometry(0.16, 0.28, 2.0, 7); tr.translate(0, 1.0, 0); wood.push(tr);
+  const fl = new THREE.CylinderGeometry(0.28, 0.45, 0.25, 7); fl.translate(0, 0.12, 0); wood.push(fl);
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * Math.PI * 2 + r(), len = 0.9 + r() * 0.4, g = new THREE.CylinderGeometry(0.05, 0.11, len, 5); g.translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), 1.1, Math.sin(a)).normalize()));
+    g.translate(0, 1.5 + r() * 0.3, 0); wood.push(g);
+  }
+  const N = 13, cy = 2.75;
+  for (let i = 0; i < N; i++) {
+    const a = r() * Math.PI * 2, d = (i === 0 ? 0 : 0.45 + r() * 0.75) * spread, y = cy + (r() - 0.35) * 1.0 + (i === 0 ? 0.3 : 0);
+    const rad = (0.55 + r() * 0.35) * (i === 0 ? 1.3 : 1);
+    const g = new THREE.IcosahedronGeometry(rad, 1), p = g.attributes.position, c = new Float32Array(p.count * 3);
+    const ox = Math.cos(a) * d, oz = Math.sin(a) * d;
+    for (let j = 0; j < p.count; j++) {
+      const x = p.getX(j), yy = p.getY(j), z = p.getZ(j), jit = 1 + Math.sin(x * 13 + yy * 7 + z * 11 + i) * 0.13;
+      p.setXYZ(j, x * jit + ox, yy * 0.82 * jit + y, z * jit + oz);
+    }
+    for (let f = 0; f < p.count; f += 3) { // one shade per facet: top lit, underside dark, random speckle
+      const ny = (p.getY(f) + p.getY(f + 1) + p.getY(f + 2)) / 3 - y;
+      const sh = Math.max(0.45, Math.min(1.25, 0.82 + ny / rad * 0.35 + (r() - 0.5) * 0.22 + (y - cy) * 0.08));
+      for (let q = 0; q < 3; q++) c.set([sh, sh * (1 + (r() - 0.5) * 0.06), sh], (f + q) * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); leaves.push(g);
+  }
+  const w = mergeGeometries(wood.map(g => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; })), l = mergeGeometries(leaves);
+  l.computeVertexNormals();
+  return (PGEO[k] = [w, l]);
+}
+function leafTree(o, leafCol, barkCol, spread) {
+  const v = Math.floor(Math.abs(Math.sin(o.x * 1.7 + o.y * 3.3)) * 5), [wg, lg] = leafTreeGeo(v, spread);
+  const bark = pmat('lbark' + barkCol, () => new THREE.MeshStandardMaterial({ color: barkCol, roughness: 1, flatShading: true }));
+  const leaf = pmat('leaf' + leafCol, () => new THREE.MeshStandardMaterial({ color: leafCol, vertexColors: true, roughness: 0.95, flatShading: true }));
+  const g = new THREE.Group(); g.add(mesh(wg, bark)); g.add(mesh(lg, leaf)); return g;
+}
+// conifer: tall trunk and 5-6 drooping, ragged tiers of needles
+function pineGeo(v) {
+  const k = 'pine' + v; if (PGEO[k]) return PGEO[k];
+  const r = rng(733 + v * 41), leaves = [];
+  const tr = new THREE.CylinderGeometry(0.1, 0.24, 3.6, 6); tr.translate(0, 1.8, 0);
+  const n = 5 + (v % 2);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), rad = 1.25 - t * 0.85 + r() * 0.12, h = 0.95 - t * 0.25, y = 0.9 + t * 2.7;
+    const g = new THREE.ConeGeometry(rad, h, 9, 2, true).toNonIndexed(), p = g.attributes.position, c = new Float32Array(p.count * 3);
+    for (let j = 0; j < p.count; j++) {
+      const x = p.getX(j), yy = p.getY(j), z = p.getZ(j), rim = yy < -h * 0.4;
+      const jit = 1 + Math.sin(x * 17 + z * 13 + i * 3) * 0.12;
+      p.setXYZ(j, x * jit, yy + y + (rim ? -Math.abs(Math.sin(x * 9 + z * 7)) * 0.18 : 0), z * jit);
+    }
+    for (let f = 0; f < p.count; f += 3) { const sh = 0.72 + t * 0.25 + (r() - 0.5) * 0.25; for (let q = 0; q < 3; q++) c.set([sh, sh, sh], (f + q) * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); leaves.push(g);
+  }
+  const l = mergeGeometries(leaves); l.computeVertexNormals();
+  const w = tr.toNonIndexed(); w.deleteAttribute('uv');
+  return (PGEO[k] = [w, l]);
+}
+const PROC = {
+  tree_pine(o) {
+    const v = Math.floor(Math.abs(Math.sin(o.x * 2.3 + o.y * 1.9)) * 4), [wg, lg] = pineGeo(v);
+    const bark = pmat('pbark', () => new THREE.MeshStandardMaterial({ color: 0x4a382a, roughness: 1, flatShading: true }));
+    const leaf = pmat('pleaf', () => new THREE.MeshStandardMaterial({ color: 0x3e5a30, vertexColors: true, roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
+    const g = new THREE.Group(); g.add(mesh(wg, bark)); g.add(mesh(lg, leaf)); return g;
+  },
+  tree_oak: o => leafTree(o, 0x56702e, 0x4e3c2c, 1),
+  tree_oak2: o => leafTree(o, 0x627a34, 0x56422e, 0.8),
+  tree_bigoak: o => leafTree(o, 0x4a6428, 0x3e3024, 1.2),
+  tree_ironwood: o => leafTree(o, 0x6a4430, 0x2e2420, 0.9),
+  tree_dead(o) {
+    const v = Math.floor(Math.abs(Math.sin(o.x * 3.1 + o.y * 7.7)) * 4);
+    const bark = pmat('bark', () => new THREE.MeshStandardMaterial({ color: 0x55473a, roughness: 1, flatShading: true }));
+    return mesh(deadTreeGeo(v), bark);
+  },
+  container(o, key) {
+    const col = { container: 0x6e3c2e, container2: 0x3a5452, container3: 0x4a5464 }[key] || 0x6e3c2e;
+    const side = pmat('ct' + col, () => new THREE.MeshStandardMaterial({ map: wallTexture(col, 'metal'), roughness: 0.8, metalness: 0.2 }));
+    const frame = pmat('ctframe' + col, () => new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.6), roughness: 0.7, metalness: 0.3 }));
+    const g = new THREE.Group(), L = 6, H = 2.6, D = 2.45;
+    g.add(mesh(pbox(L, H, D), side, 0, H / 2, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(mesh(pbox(0.16, H + 0.02, 0.16), frame, sx * (L / 2 - 0.06), H / 2, sz * (D / 2 - 0.06)));
+    for (const sy of [0.06, H - 0.06]) for (const sz of [-1, 1]) g.add(mesh(pbox(L, 0.14, 0.14), frame, 0, sy, sz * (D / 2 - 0.05)));
+    for (let i = 0; i < 4; i++) g.add(mesh(pbox(0.06, H * 0.9, 0.06), frame, L / 2 + 0.04, H / 2, -D / 2 + 0.35 + i * (D - 0.7) / 3)); // door bars
+    return g;
+  },
+  mil_crate() {
+    const ol = pmat('milcrate', () => new THREE.MeshStandardMaterial({ map: wallTexture(0x4e5636, 'wood'), roughness: 0.9 }));
+    const band = pmat('milband', () => new THREE.MeshStandardMaterial({ color: 0x2c2e26, roughness: 0.6, metalness: 0.4 }));
+    const g = new THREE.Group(); g.add(mesh(pbox(1.7, 0.85, 1.0), ol, 0, 0.425, 0));
+    g.add(mesh(pbox(1.74, 0.07, 1.04), band, 0, 0.66, 0));
+    for (const x of [-0.55, 0.55]) g.add(mesh(pbox(0.12, 0.87, 1.04), band, x, 0.43, 0));
+    return g;
+  },
+};
+PROC.container2 = PROC.container3 = PROC.container;
+const PROC_FIT = { tree_pine: 1.1, tree_oak: 1.05, tree_oak2: 1.0, tree_bigoak: 1.12, tree_ironwood: 1.08, tree_dead: 1.0, container: 0.95, container2: 0.95, container3: 0.95, mil_crate: 0.9 };
 
 // ---------------------------------------------------------------- held tools and guns
 // Built along +Y (grip at 0, tip at +1), length 1, so the hand code can treat them all alike.
@@ -144,7 +281,8 @@ function wallTexture(hex, style) {
     const ph = N / 6; for (let r = 0; r < 6; r++) { x.fillStyle = css(0.85 + Math.random() * 0.3); x.fillRect(0, r * ph, N, ph - 2); x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, r * ph + ph - 2, N, 2); x.fillStyle = 'rgba(255,240,220,0.12)'; x.fillRect(0, r * ph, N, 1.5);
       for (let k = 0; k < 6; k++) { x.fillStyle = 'rgba(30,20,10,0.25)'; x.fillRect(Math.random() * N, r * ph + Math.random() * ph, 10 + Math.random() * 30, 1); } }
   } else if (style === 'metal' || style === 'alloy') {
-    for (let k = 0; k < N; k += 8) { x.fillStyle = k % 16 ? css(0.9) : css(1.1); x.fillRect(k, 0, 8, N); }
+    for (let k = 0; k < N; k += 8) { x.fillStyle = css(0.78); x.fillRect(k, 0, 2, N); x.fillStyle = css(1.12); x.fillRect(k + 3, 0, 2, N); }
+    for (let i = 0; i < 14; i++) { const px = Math.random() * N, py = Math.random() * N, r = 4 + Math.random() * 14; const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(110,58,30,0.45)'); g.addColorStop(1, 'rgba(110,58,30,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); } // rust
   } else { // concrete / stone: big panels, pores and streaks
     for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) { x.fillStyle = css(0.88 + Math.random() * 0.2); x.fillRect(k * N / 2, r * N / 2, N / 2, N / 2); }
     x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(0, N / 2 - 1, N, 2); x.fillRect(N / 2 - 1, 0, 2, N);
@@ -181,6 +319,7 @@ export class View3D {
     this.glows = [];
     sc.background = new THREE.Color(0x20241c);
     this.buildGroundTiles();
+    this.buildGrass();
     // everything Phaser adds from now on gets classified on the next frame
     this.onAdded = go => { if (!this.dead) this.pending.push(go); };
     scene.events.on('addedtoscene', this.onAdded);
@@ -215,6 +354,60 @@ export class View3D {
     // dark surroundings beyond the map edge
     const out = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: 0x1c2016, roughness: 1 }));
     out.rotation.x = -Math.PI / 2; out.position.y = -0.05; out.receiveShadow = true; this.s3.add(out);
+  }
+  // Real grass: thousands of small blade clumps in one instanced mesh, swaying in the wind.
+  buildGrass() {
+    const s = this.scene, g = s.groundGrid; if (!g) return;
+    const r = rng(1234 + s.W * 7 + s.H), blades = [], col = [];
+    for (let b = 0; b < 9; b++) {
+      const a = b / 9 * Math.PI * 2 + r(), d = 0.04 + r() * 0.12, h = 0.11 + r() * 0.15, w = 0.018 + r() * 0.014, lean = (r() - 0.5) * 0.1;
+      const cx = Math.cos(a) * d, cz = Math.sin(a) * d, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      blades.push(cx - px, 0, cz - pz, cx + px, 0, cz + pz, cx * 2.2 + lean, h, cz * 2.2);
+      col.push(0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1.0, 1.0, 0.85);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(blades.map((v, i) => i % 3 === 1 ? 1 : 0), 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+    this.windU = { value: 0 };
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uWind = this.windU;
+      sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
+        #else
+        vec3 ip = vec3(0.0);
+        #endif
+        float sway = sin(uWind * 1.6 + ip.x * 0.7 + ip.z * 0.45) * 0.5 + sin(uWind * 2.7 + ip.x * 1.9) * 0.2;
+        transformed.x += sway * position.y * 0.35;`);
+    };
+    const spots = [];
+    for (let y = 0; y < s.H; y++) for (let x = 0; x < s.W; x++) {
+      const t = g[y][x]; if (t > 5) continue;
+      if (s.houseWalls && s.houseWalls.has(x + ',' + y)) continue;
+      const n = t >= 4 ? 3 : 6;
+      for (let k = 0; k < n; k++) spots.push([x + r(), y + r(), t]);
+    }
+    if (!spots.length) return;
+    // one instanced mesh per 8x8-tile chunk, so only chunks on screen get drawn
+    const chunks = new Map();
+    for (const sp of spots) { const k = (sp[0] >> 3) + ',' + (sp[1] >> 3); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(sp); }
+    const M = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+    this.grass = new THREE.Group();
+    for (const list of chunks.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach(([gx, gy, t], i) => {
+        const sc = 0.7 + r() * 0.7;
+        q.setFromAxisAngle(up, r() * 6.28);
+        M.compose(new THREE.Vector3(X(gx * TILE), 0, Z(gy * TILE)), q, new THREE.Vector3(sc, sc * (0.8 + r() * 0.5), sc));
+        im.setMatrixAt(i, M);
+        if (t >= 4) c.setHSL(0.13 + r() * 0.03, 0.4, 0.24 + r() * 0.06); else c.setHSL(0.22 + r() * 0.04, 0.42 + r() * 0.1, 0.17 + r() * 0.05);
+        im.setColorAt(i, c);
+      });
+      im.computeBoundingSphere(); im.receiveShadow = true; this.grass.add(im);
+    }
+    this.s3.add(this.grass);
   }
   // Everything flat that the map generator put on the ground (dirt, grass clumps, leaves,
   // puddles, rails, colour variation) is drawn once by Phaser into a texture and laid on
@@ -255,6 +448,8 @@ export class View3D {
     else if (/^(wall_|wallb_|wallw_|wallv_)/.test(key)) it = this.makeHouseWall(o, key);
     else if (key.startsWith('wallm_')) it = this.makeBuiltWall(o, key);
     else if (MODEL_OF[key]) it = this.makeModel(o, key);
+    else if (PROC[key]) it = this.makeProc(o, key);
+    else if (key.startsWith('door_')) it = this.makeDoor(o, key);
     else if (o.depth < 0) it = this.makeDecal(o, key);
     else it = this.makeBillboard(o, key);
     if (!it) { if (MODEL_OF[key] || (o.type === 'Sprite' && CHAR_OF[base])) { o.m3 = undefined; this.retry.push(o); } else o.m3 = null; return; }
@@ -272,6 +467,35 @@ export class View3D {
     if (/car_/.test(key)) m.rotation.y = (o.flipX ? Math.PI : 0) + Math.PI / 2 + ((h * 7) % 1 - 0.5) * 0.6;
     this.fit(m, o.displayWidth * spec.fit, o.displayHeight * spec.fit);
     return { kind: 'model', root, m, key };
+  }
+  makeProc(o, key) {
+    const m = PROC[key](o, key), root = new THREE.Group(), mats = [];
+    m.traverse(x => { if (x.isMesh) { x.material = x.material.clone(); mats.push(x.material); } });
+    root.add(m);
+    const h = Math.sin(o.x * 12.9898 + o.y * 78.233) * 43758.5453, f = h - Math.floor(h);
+    m.rotation.y = /container|crate/.test(key) ? (o.flipX ? Math.PI : 0) + (f - 0.5) * 0.25 : f * Math.PI * 2;
+    this.fit(m, o.displayWidth * PROC_FIT[key], o.displayHeight * PROC_FIT[key]);
+    return { kind: 'model', root, m, key, mats };
+  }
+  // a door in a wall line: a plank panel that swings open when you are near
+  makeDoor(o, key) {
+    const [, style, dir, open] = key.split('_');
+    const tx = Math.floor(o.x / TILE), ty = Math.floor((o.y - 1) / TILE);
+    const col = WALL_STYLE[style] || (style === 'reinforced' ? 0x5e4630 : 0x7a5e40);
+    const mat = new THREE.MeshStandardMaterial({ map: wallTexture(col, style === 'alloy' ? 'alloy' : 'wood'), roughness: 0.9 });
+    const fr = new THREE.MeshStandardMaterial({ color: 0x3a2e22, roughness: 0.9 });
+    const root = new THREE.Group(), tile = X(TILE), tileZ = Z(TILE), hy = 60 * HPX, th = X(TILE) * 22 / 64;
+    const cx = X((tx + 0.5) * TILE), cz = Z((ty + 0.5) * TILE), v = dir === 'v';
+    const hinge = new THREE.Group(); root.add(hinge);
+    const w = v ? tileZ : tile;
+    const panel = mesh(worldBox(v ? th * 0.5 : w * 0.92, hy * 0.92, v ? w * 0.92 : th * 0.5 / SIN), mat);
+    // hinge at one side, so the door swings like a real one
+    if (v) { hinge.position.set(cx, 0, cz - w / 2); panel.position.set(0, hy * 0.46, w * 0.46); }
+    else { hinge.position.set(cx - w / 2, 0, cz); panel.position.set(w * 0.46, hy * 0.46, 0); }
+    hinge.add(panel);
+    if (open === '1') hinge.rotation.y = v ? -1.4 : 1.4;
+    const lintel = mesh(worldBox(v ? th : w, hy * 0.12, v ? w : th / SIN), fr, cx, hy * 0.98, cz); root.add(lintel);
+    return { kind: 'static', abs: true, root, mats: [mat, fr], door: { hinge, v, key } };
   }
   // scale a model so it covers about the same screen area as the 2D sprite did
   fit(m, wpx, hpx) {
@@ -340,7 +564,7 @@ export class View3D {
     const style = key.replace(/^wall[bwv]?_/, ''); const col = WALL_STYLE[style] || 0x888078;
     const broken = key.startsWith('wallb_'), win = key.startsWith('wallw_');
     const mask = (has(tx, ty - 1) ? 1 : 0) | (has(tx + 1, ty) ? 2 : 0) | (has(tx, ty + 1) ? 4 : 0) | (has(tx - 1, ty) ? 8 : 0);
-    return this.wallBoxes(tx, ty, mask, col, broken ? 34 : 74, 0.5, win, false, style);
+    return this.wallBoxes(tx, ty, mask, col, broken ? 50 : 74, 0.5, win, false, style, broken);
   }
   makeBuiltWall(o, key) {
     const [, style, maskS] = key.split('_'); const mask = +maskS;
@@ -348,15 +572,27 @@ export class View3D {
     const it = this.wallBoxes(Math.floor((o.x + 1) / TILE), ty, mask, WALL_STYLE[style] || 0x7a5e40, style === 'fence' ? 40 : 60, 22 / 64, false, style === 'fence', style);
     void tx; return it;
   }
-  wallBoxes(tx, ty, mask, col, hpx, thick, win, fence, style) {
+  wallBoxes(tx, ty, mask, col, hpx, thick, win, fence, style, broken = false) {
     const root = new THREE.Group(), side = new THREE.MeshStandardMaterial({ map: wallTexture(col, style), roughness: 0.95 });
     const top = new THREE.MeshStandardMaterial({ map: wallTexture(col, style), color: 0x9a968e, roughness: 1 }); // weathered, shaded caps
     const mat = [side, side, top, side, side, side];
+    const trim = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.62), roughness: 0.95 });
+    const rr = rng(tx * 7919 + ty * 104729);
     const hy = hpx * HPX, cx = X((tx + 0.5) * TILE), cz = Z((ty + 0.5) * TILE), T0 = X(TILE) * thick, tile = X(TILE), tileZ = Z(TILE);
     const box = (x, z, w, d, y0, y1) => { const m = new THREE.Mesh(worldBox(w, y1 - y0, d), mat); m.position.set(x, (y0 + y1) / 2, z); m.castShadow = m.receiveShadow = true; root.add(m); };
     const seg = (x, z, w, d) => {
       if (fence) { box(x, z, w * (w > d ? 1 : 0.5), d * (d > w ? 1 : 0.5), hy * 0.45, hy * 0.6); box(x, z, w * (w > d ? 1 : 0.5), d * (d > w ? 1 : 0.5), hy * 0.8, hy * 0.95); return; }
-      if (win) { box(x, z, w, d, 0, hy * 0.38); box(x, z, w, d, hy * 0.78, hy); } else box(x, z, w, d, 0, hy);
+      const long = w > d;
+      if (broken) { // ragged top: the segment crumbles into blocks of different heights
+        const n = 3, L = long ? w : d;
+        for (let i = 0; i < n; i++) { const o2 = -L / 2 + L * (i + 0.5) / n, hh = hy * (0.35 + rr() * 0.75);
+          box(long ? x + o2 : x, long ? z : z + o2, long ? L / n : w, long ? d : L / n, 0, hh); }
+        return;
+      }
+      const capT = (y, ww, dd) => { const m = new THREE.Mesh(worldBox(ww, hy * 0.06, dd), trim); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; root.add(m); };
+      if (win) { box(x, z, w, d, 0, hy * 0.38); box(x, z, w, d, hy * 0.78, hy); capT(hy * 0.38 + hy * 0.03, w + (long ? 0 : 0.1), d + (long ? 0.1 : 0)); }
+      else box(x, z, w, d, 0, hy);
+      if (!fence) capT(hy + hy * 0.03, w + (long ? 0 : 0.06), d + (long ? 0.06 : 0));
     };
     const tz = T0 / SIN;
     if (fence) box(cx, cz, T0 * 0.7, tz * 0.7, 0, hy); // post
@@ -366,7 +602,7 @@ export class View3D {
     if (mask & 8) seg(cx - tile / 4 - T0 / 4, cz, tile / 2 - T0 / 2, tz);
     if (mask & 2) seg(cx + tile / 4 + T0 / 4, cz, tile / 2 - T0 / 2, tz);
     if (!mask && !fence) { seg(cx - tile / 4, cz, tile / 2, tz); seg(cx + tile / 4, cz, tile / 2, tz); }
-    return { kind: 'static', abs: true, root, mats: [side, top] };
+    return { kind: 'static', abs: true, root, mats: [side, top, trim] };
   }
   // anything without a 3D model yet: the 2D art on an upright card facing the camera
   makeBillboard(o, key) {
@@ -403,6 +639,7 @@ export class View3D {
       else if (it.kind === 'decal') this.syncDecal(it, o);
       else if (it.kind === 'char') this.syncChar(it, o, dt);
       else {
+        if (it.door) { const k = o.texture.key, d = it.door; d.target = k.endsWith('_1') ? (d.v ? -1.4 : 1.4) : 0; d.hinge.rotation.y += (d.target - d.hinge.rotation.y) * Math.min(1, dt / 120); }
         if (!it.abs) it.root.position.set(X(o.x), 0, Z(o.y));
         if (it.kind === 'model') it.m.parent.rotation.z = -(o.angle || 0) * Math.PI / 180 * 0.6; // tree sway
         this.setAlpha(it, o.alpha);
@@ -472,6 +709,7 @@ export class View3D {
     // sun follows the view so its shadow map covers what you see
     const sun = this.sun; sun.position.set(tx - 14, 26, tz + 8); sun.target.position.set(tx, 0, tz);
     const sc = sun.shadow.camera, ext = Math.max(hw, hh) * 1.35; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix();
+    if (this.windU) this.windU.value += dt / 1000;
     this.lighting();
     r.render(this.s3, c);
   }
