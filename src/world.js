@@ -2,6 +2,7 @@
 import { R, TILE, T, generateTextures, wallTex, doorTex, CLUTTER, macroTexture, roofTexture, heldTex, heldKind } from './art.js';
 import { ITEMS } from './data/items.js';
 import { Atmosphere } from './atmos.js';
+import { View3D, webglOK } from './view3d.js';
 import { NODES } from './data/nodes.js';
 import { ENEMIES } from './data/enemies.js';
 import { MAPS, getMap } from './data/maps.js';
@@ -68,8 +69,16 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, W * TILE, H * TILE);
     this.cameras.main.startFollow(this.player.spr, true, 0.15, 0.15);
     this.cameras.main.setBackgroundColor('#20241c');
-    this.addMood();
-    this.atmos = new Atmosphere(this);
+    // real 3D world drawn underneath; Phaser keeps the logic and the overlays (?2d = old look)
+    this.v3 = null;
+    if (window.USE3D) {
+      this.v3 = new View3D(this); this.v3.bakeGround();
+      this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
+      const onRender = () => this.v3 && this.v3.render(this.game.loop.delta);
+      this.game.events.on('postrender', onRender);
+      this.events.once('shutdown', () => { this.game.events.off('postrender', onRender); this.v3 = null; });
+    } else this.addMood();
+    this.atmos = new Atmosphere(this); this.atmos.no2dLight = !!this.v3;
     for (const n of this.nodes) if (n.type === 'tree' || n.type === 'deadtree') this.atmos.addSwayer(n.spr, n.type === 'tree' ? 1 : 0.5);
     for (const t of this.edgeTrees || []) this.atmos.addSwayer(t, 0.8);
     this.events.once('shutdown', () => this.atmos.destroy());
@@ -861,7 +870,7 @@ export class WorldScene extends Phaser.Scene {
       if (!this.dead && chase) {
         e.angry = true;
         if (d > 40) { vx = dx / d * e.def.speed; vy = dy / d * e.def.speed; }
-        else if (now - e.lastHit > e.def.rate * 1000) { e.lastHit = now; this.hurtPlayer(e.def.dmg, e); }
+        else if (now - e.lastHit > e.def.rate * 1000) { e.lastHit = now; if (this.v3) this.v3.charEvent(e.spr, 'attack'); this.hurtPlayer(e.def.dmg, e); }
         // a horde zombie stuck against your wall starts smashing it
         if (e.horde && d > 40 && now - e.lastHit > e.def.rate * 1000) {
           const bl = e.z.body.blocked, stuck = bl.left || bl.right || bl.up || bl.down || (e.lastPos && Math.hypot(e.z.x - e.lastPos.x, e.z.y - e.lastPos.y) < 0.6);
@@ -908,6 +917,7 @@ export class WorldScene extends Phaser.Scene {
     S.hp = Math.max(0, S.hp - dmg);
     this.player.spr.setTint(0xff7070); this.time.delayedCall(140, () => this.player.spr.clearTint());
     this.cameras.main.shake(120, 0.004);
+    if (this.v3) this.v3.charEvent(this.player.spr, 'hit');
     this.floatText(this.player.z.x, this.player.z.y - 70, '-' + dmg, '#ff7060');
     UI.refresh();
     if (S.hp <= 0) this.die();
@@ -923,6 +933,7 @@ export class WorldScene extends Phaser.Scene {
     S.hp = S.maxHp; S.map = 'home'; S.pos = null;
     save();
     this.player.spr.setAngle(90).setTint(0x888888);
+    if (this.v3) this.v3.charEvent(this.player.spr, 'die');
     this.player.z.body.setVelocity(0, 0);
     UI.showDeath(items.length > 0, this.def.name);
   }
@@ -996,6 +1007,7 @@ export class WorldScene extends Phaser.Scene {
   swingFx(x, y) {
     const spr = this.player.spr;
     this.tweens.add({ targets: spr, angle: { from: spr.flipX ? 8 : -8, to: 0 }, duration: 180, ease: 'Quad.out' });
+    if (this.v3) this.v3.charEvent(this.player.spr, 'attack');
     this.heldSwing.v = -1; this.tweens.add({ targets: this.heldSwing, v: 1, duration: 170, ease: 'Quad.out', onComplete: () => this.tweens.add({ targets: this.heldSwing, v: 0, duration: 160 }) });
     const s = this.add.image(x, y, 'ring').setScale(0.6 / R).setDepth(1e6).setAlpha(0.9).setTint(0xffffff);
     this.tweens.add({ targets: s, scale: 1.2 / R, alpha: 0, duration: 220, onComplete: () => s.destroy() });
@@ -1033,6 +1045,7 @@ export class WorldScene extends Phaser.Scene {
     const dx = e.z.x - this.player.z.x, dy = e.z.y - this.player.z.y, l = Math.hypot(dx, dy) || 1;
     if (knock) e.knock = { x: dx / l * knock, y: dy / l * knock, t: this.time.now + 110 };
     e.spr.setTintFill(0xffffff); this.time.delayedCall(80, () => e.spr.active && e.spr.clearTint());
+    if (this.v3 && e.hp > 0) this.v3.charEvent(e.spr, 'hit');
     this.floatText(e.z.x, e.z.y - 70, String(dmg), '#ffffff');
     this.burst(e.z.x, e.z.y - 30, 0x803030, 5);
     {
@@ -1058,6 +1071,7 @@ export class WorldScene extends Phaser.Scene {
       id = this._heldIdle;
     }
     const h = this.held, spr = this.player.spr;
+    if (this.v3) { h.setVisible(false); this.v3.setHeld(id && !this.dead && ITEMS[id] ? heldKind(id) : null, id && ITEMS[id] ? parseInt(String(ITEMS[id].color || '#888888').slice(1), 16) : 0); return; }
     if (!id || this.dead || !spr.visible || !ITEMS[id]) { h.setVisible(false); return; }
     const key = heldTex(this, id, ITEMS[id].color); if (!key) { h.setVisible(false); return; }
     if (h.texture.key !== key) h.setTexture(key);
@@ -1089,7 +1103,7 @@ export class WorldScene extends Phaser.Scene {
     if (r.ammo) take({ [r.ammo]: 1 });
     const broke = wearEquip('ranged'); if (broke) UI.toast(`Your ${broke} broke!`);
     this.faceTo(tgt.z.x, tgt.z.y);
-    this.useHeld(s.id, 900); this.aim = { x: tgt.z.x, y: tgt.z.y - 30, until: now + 900 };
+    this.useHeld(s.id, 900); if (this.v3) this.v3.charEvent(this.player.spr, 'shoot'); this.aim = { x: tgt.z.x, y: tgt.z.y - 30, until: now + 900 };
     const sx = pz.x, sy = pz.y - 34, tx = tgt.z.x, ty = tgt.z.y - 30;
     const p = this.add.image(sx, sy, r.proj).setScale(1 / R).setDepth(1e6).setRotation(Math.atan2(ty - sy, tx - sx));
     const dmg = Math.round(r.dmg * (1 + levelBonus().dmg));
@@ -1115,7 +1129,8 @@ export class WorldScene extends Phaser.Scene {
     this.enemies.splice(this.enemies.indexOf(e), 1);
     this.add.image(e.z.x, e.z.y, 'blood').setScale(1.4 / R).setDepth(-4);
     const spr = e.spr; e.bar.destroy(); e.z.destroy();
-    this.tweens.add({ targets: spr, alpha: 0, angle: 90, duration: 500, onComplete: () => spr.destroy() });
+    if (this.v3) { this.v3.charEvent(spr, 'die'); this.tweens.add({ targets: spr, alpha: 0, delay: 1300, duration: 600, onComplete: () => spr.destroy() }); }
+    else this.tweens.add({ targets: spr, alpha: 0, angle: 90, duration: 500, onComplete: () => spr.destroy() });
     S.stats.kills++;
     this.giveXp(Math.max(2, Math.round(e.def.hp / 8)));
     if (e.horde && this.horde) this.hordeKill();
