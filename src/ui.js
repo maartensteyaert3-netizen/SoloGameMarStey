@@ -205,6 +205,9 @@ export const UI = {
 
   // ---------- generic panel ----------
   open(kind, title, data) {
+    // Reopening the same window (after crafting, moving items into a chest...) keeps the scroll position.
+    const same = this.panel && this.panelKind === kind && (!['building', 'loot', 'bag'].includes(kind) || this.panelData === data || (kind === 'loot' && this.panelData && this.panelData.store === (data && data.store)));
+    const keep = same ? this.panel.scrollTop : 0;
     this.panelKind = kind; this.panelData = data;
     $('#overlay').classList.add('on');
     const p = $('#panel'); p.innerHTML = '';
@@ -213,6 +216,7 @@ export const UI = {
     p.appendChild(head);
     const body = el('div', 'pbody'); p.appendChild(body);
     this.panel = body; window.JOY = { x: 0, y: 0 };
+    if (keep) queueMicrotask(() => { if (this.panel === body) body.scrollTop = keep; });
     return body;
   },
   close() { $('#tip').classList.remove('on'); $('#overlay').classList.remove('on'); this.panel = null; this.panelKind = null; save(); },
