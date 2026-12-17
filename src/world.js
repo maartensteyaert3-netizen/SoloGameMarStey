@@ -106,7 +106,7 @@ export class WorldScene extends Phaser.Scene {
   onResize() {
     const cam = this.cameras.main; const { width, height } = this.scale;
     cam.setSize(width, height);
-    cam.setZoom(Math.max(0.5, Math.min(width, height) / (6.5 * TILE)));
+    cam.setZoom(Math.max(0.5, Math.min(width, height) / (9 * TILE)));
   }
 
   // ---------------------------------------------------------------- map gen

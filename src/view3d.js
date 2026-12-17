@@ -84,6 +84,8 @@ const CHAR_OF = {
   boar: { m: 'wolf', h: 44, col: { Main: 0x4a3426, Main_Light: 0x6a5040 } },
 };
 const HELD_OFF = 0.12;
+const HELD_POSE = { axe: [0, 0, 2.1], pick: [0, 0, 2.1], club: [0, 0, 2.1], baton: [0, 0, 2.1], bar: [0, 0, 2.1], blade: [0, 0, 2.1], spear: [0, 0, 1.9],
+  bow: [0, 0, 0], crossbow: [-1.57, 0, 1.6], pistol: [-1.57, 0, 1.6], shotgun: [-1.57, 0, 1.6], rifle: [-1.57, 0, 1.6] };
 const OVERLAY_KEYS = new Set(['ring', 'glow', 'chip', 'proj_arrow', 'proj_bullet', 'leafp', 'dustp', 'fogcloud', 'flame', '__DEFAULT', '__MISSING']);
 const WALL_STYLE = { concrete: 0x7e7a70, brick: 0x8a5a48, cabin: 0x6e5840, wood: 0x7a5e40, hardwood: 0x5e4630, stone: 0x86827a, metal: 0x7a8088, alloy: 0x9aa4ae, fence: 0x7a5e40 };
 
@@ -225,23 +227,84 @@ const HMAT = {};
 function hmat(c, metal = 0) { const k = c + ':' + metal; return HMAT[k] || (HMAT[k] = new THREE.MeshStandardMaterial({ color: c, roughness: metal ? 0.5 : 0.9, metalness: metal })); }
 function hbox(g, w, h, d, x, y, z, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; }
 function hcyl(g, r, h, y, mat) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 6), mat); m.position.y = y; m.castShadow = true; g.add(m); return m; }
+// Built in metres: grip at the origin, the weapon pointing along +Y, its top (blade edge,
+// sights, pick head) toward +Z. Shapes are bevel-free low-poly but with real proportions.
+function hwedge(g, w0, w1, h, d, x, y, z, mat) { // a tapered slab (axe head, blade)
+  const geo = new THREE.BoxGeometry(1, h, d), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = p.getY(i) / h + 0.5; p.setX(i, p.getX(i) * (w0 + (w1 - w0) * t)); }
+  geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
+}
 function buildHeld(kind, color) {
-  const g = new THREE.Group(), wood = hmat(0x5a4330), steel = hmat(0x8a8e92, 0.6), dark = hmat(0x2a2c2e, 0.5), tint = hmat(color || 0x8a8e92, 0.3);
-  if (kind === 'axe' || kind === 'pick' || kind === 'club' || kind === 'baton' || kind === 'bar' || kind === 'spear' || kind === 'blade') hcyl(g, 0.035, kind === 'spear' ? 1.5 : 0.95, kind === 'spear' ? 0.6 : 0.42, kind === 'bar' ? dark : wood);
-  if (kind === 'axe') { hbox(g, 0.26, 0.2, 0.05, 0.12, 0.8, 0, tint); hbox(g, 0.04, 0.24, 0.06, 0.25, 0.8, 0, steel); }
-  else if (kind === 'pick') { const h = hbox(g, 0.62, 0.07, 0.07, 0, 0.86, 0, tint); h.rotation.z = 0.12; }
-  else if (kind === 'club') hcyl(g, 0.07, 0.45, 0.72, tint);
-  else if (kind === 'baton') hcyl(g, 0.05, 0.5, 0.7, dark);
-  else if (kind === 'bar') hbox(g, 0.16, 0.05, 0.05, 0.06, 0.9, 0, dark);
-  else if (kind === 'spear') { const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 5), steel); t.position.y = 1.44; g.add(t); }
-  else if (kind === 'blade') { g.children[0].scale.y = 0.25; g.children[0].position.y = 0.1; hbox(g, 0.1, 0.75, 0.025, 0, 0.6, 0, steel); hbox(g, 0.22, 0.04, 0.06, 0, 0.23, 0, dark); }
-  else if (kind === 'bow' || kind === 'crossbow') { const a = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 4, 12, Math.PI * 0.9), wood); a.rotation.z = Math.PI / 2 - Math.PI * 0.45; a.position.y = 0.4; g.add(a); }
-  else { // guns: grip at the hand, barrel along +Y
-    const len = kind === 'pistol' ? 0.38 : kind === 'shotgun' ? 1.0 : 1.1;
-    hbox(g, 0.08, len, 0.1, 0, len * 0.42, 0.02, dark);
-    hbox(g, 0.035, len * 0.5, 0.035, 0, len * 0.9, 0.05, steel);
-    hbox(g, 0.07, 0.07, 0.16, 0, 0.0, -0.05, kind === 'pistol' ? dark : wood);
-    if (kind !== 'pistol') hbox(g, 0.08, 0.3, 0.12, 0, -0.15, 0, wood);
+  const g = new THREE.Group();
+  const wood = hmat(0x5a3e28), darkWood = hmat(0x3e2c20), steel = hmat(0x9aa0a4, 0.7), dark = hmat(0x2e3032, 0.6), grip = hmat(0x2a2420), tint = hmat(color || 0x8a8e92, 0.4);
+  const handle = (len, r = 0.016, mat = wood) => { const m = hcyl(g, r, len, len / 2 - 0.12, mat); return m; };
+  const box = (w, h, d, x, y, z, mat, rx = 0) => { const m = hbox(g, w, h, d, x, y, z, mat); m.rotation.x = rx; return m; };
+  switch (kind) {
+    case 'axe': {
+      handle(0.62);
+      const head = hwedge(g, 0.05, 0.03, 0.09, 0.022, 0, 0.44, 0.06, tint); head.rotation.x = Math.PI / 2; // body of the head
+      const bit = hwedge(g, 0.03, 0.15, 0.1, 0.008, 0, 0.44, 0.14, steel); bit.rotation.x = Math.PI / 2; // flaring cutting edge
+      box(0.04, 0.06, 0.04, 0, 0.44, -0.02, tint); // poll
+      break;
+    }
+    case 'pick': {
+      handle(0.68);
+      for (const sd of [1, -1]) { const w = hwedge(g, 0.045, 0.008, 0.26, 0.045, 0, 0.53 + 0.0, sd * 0.12, tint); w.rotation.x = sd * (Math.PI / 2 + 0.25); w.position.y = 0.5; }
+      box(0.04, 0.06, 0.04, 0, 0.53, 0, dark);
+      break;
+    }
+    case 'blade': {
+      hcyl(g, 0.018, 0.13, -0.05, grip);
+      box(0.012, 0.02, 0.07, 0, 0.025, 0, dark); // guard
+      hwedge(g, 0.006, 0.004, 0.45, 0.05, 0, 0.26, 0.004, steel); // long flat blade
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.08, 4), steel); tip.scale.set(0.15, 1, 1); tip.position.set(0, 0.52, 0.01); g.add(tip);
+      break;
+    }
+    case 'spear': {
+      handle(1.6, 0.018);
+      const t = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.22, 4), steel); t.scale.set(0.35, 1, 1); t.position.y = 1.58; t.castShadow = true; g.add(t);
+      hcyl(g, 0.022, 0.06, 1.45, grip);
+      break;
+    }
+    case 'club': case 'baton': {
+      const len = kind === 'club' ? 0.62 : 0.55;
+      const geo = new THREE.CylinderGeometry(kind === 'club' ? 0.045 : 0.02, 0.018, len, 7); geo.translate(0, len / 2 - 0.1, 0);
+      const m = new THREE.Mesh(geo, kind === 'club' ? tint : dark); m.castShadow = true; g.add(m);
+      hcyl(g, 0.021, 0.12, -0.04, grip);
+      break;
+    }
+    case 'bar': {
+      hcyl(g, 0.013, 0.7, 0.23, dark);
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.013, 4, 8, Math.PI), dark); hook.rotation.y = Math.PI / 2; hook.position.set(0, 0.58, 0.04); g.add(hook);
+      break;
+    }
+    case 'bow': case 'crossbow': {
+      if (kind === 'crossbow') { box(0.04, 0.6, 0.05, 0, 0.18, 0, darkWood); }
+      const V = (x, y, z) => new THREE.Vector3(x, y, z);
+      const tube = (a, m, b, r, mat) => { const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 12, r, 4), mat); t.castShadow = true; g.add(t); };
+      const str = hmat(0xcfc6b0);
+      if (kind === 'bow') { tube(V(0, -0.65, -0.1), V(0, 0, 0.22), V(0, 0.65, -0.1), 0.014, wood); tube(V(0, -0.65, -0.1), V(0, 0, -0.1), V(0, 0.65, -0.1), 0.003, str); hcyl(g, 0.02, 0.12, 0, grip); }
+      else { tube(V(-0.3, 0.36, 0), V(0, 0.5, 0), V(0.3, 0.36, 0), 0.012, dark); tube(V(-0.3, 0.36, 0), V(0, 0.2, 0.02), V(0.3, 0.36, 0), 0.003, str); }
+      break;
+    }
+    default: { // guns: barrel along +Y, sights on +Z, grip at the origin
+      const pistol = kind === 'pistol', shot = kind === 'shotgun';
+      if (pistol) {
+        box(0.035, 0.24, 0.045, 0, 0.1, 0.075, dark); // slide, sticking out past the fist
+        hcyl(g, 0.008, 0.03, 0.235, steel).position.z = 0.075; // muzzle
+        box(0.032, 0.035, 0.12, 0, 0.0, 0.01, grip, 0.25); // grip
+        box(0.02, 0.06, 0.02, 0, 0.04, 0.04, dark); // trigger guard
+      } else {
+        const barrel = shot ? 0.5 : 0.56;
+        box(0.045, 0.3, 0.06, 0, 0.1, 0.05, dark); // receiver
+        hcyl(g, shot ? 0.014 : 0.01, barrel, 0.25 + barrel / 2, steel).position.z = 0.065;
+        if (shot) hcyl(g, 0.012, barrel * 0.8, 0.25 + barrel * 0.4, dark).position.z = 0.04; // magazine tube
+        box(0.04, 0.32, 0.045, 0, 0.32, 0.035, kind === 'rifle' ? wood : darkWood); // forend
+        const stock = hwedge(g, 0.04, 0.035, 0.36, 0.06, 0, -0.2, 0.0, kind === 'rifle' ? wood : darkWood); stock.rotation.x = 0.12;
+        box(0.03, 0.04, 0.09, 0, 0.02, -0.02, grip, 0.4); // pistol grip
+        if (kind === 'rifle') { hcyl(g, 0.016, 0.16, 0.12, dark).position.z = 0.1; } // scope
+      }
+    }
   }
   return g;
 }
@@ -543,10 +606,12 @@ export class View3D {
     const hand = it.m.getObjectByName('WristR') || it.m.getObjectByName('Wrist.R'); if (!hand) return;
     const g = buildHeld(kind, color), outer = new THREE.Group(); outer.add(g);
     it.m.updateMatrixWorld(true); const ws = hand.getWorldScale(new THREE.Vector3());
-    const len = /pistol/.test(kind) ? 1.4 : 0.95; // world units
-    g.position.y = /pistol|rifle|shotgun|bow/.test(kind) ? 0 : -0.12;
-    outer.scale.setScalar(len / ws.y);
-    outer.rotation.set(0, 0, Math.PI / 2); outer.position.set(0, HELD_OFF / ws.y, 0); // grip in the fist, pointing forward
+    // metres -> world units: the survivor (about 1.8 m) is it.spec.h screen pixels tall
+    const k = it.spec.h * HPX / 1.8;
+    outer.scale.setScalar(k / ws.y);
+    // how each kind is carried: tools angled forward and up, guns pointed forward at the ready
+    const pose = window.HELD_POSE || HELD_POSE[kind] || HELD_POSE.club;
+    outer.rotation.set(pose[0], pose[1], pose[2]); outer.position.set(0, HELD_OFF / ws.y, 0);
     hand.add(outer); it.held = outer;
   }
   // events from the game
