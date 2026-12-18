@@ -85,7 +85,7 @@ export const BUILDINGS = {
                desc: 'Plank flooring.' },
   rug:       { name: 'Rug',         w: 2, h: 2, cost: { cloth: 4, fiber: 4 },              time: 20,  solid: false, floor: true, tex: 'b_rug', desc: 'Cosy.' },
   table:     { name: 'Table',       w: 2, h: 1, cost: { plank: 6 },                        time: 30,  solid: true, desc: 'A sturdy table.' },
-  chair:     { name: 'Chair',       w: 1, h: 1, cost: { plank: 3 },                        time: 15,  solid: false, desc: 'Take a seat.' },
+  chair:     { name: 'Chair',       w: 1, h: 1, cost: { plank: 3 },                        time: 15,  solid: false, facing: true, desc: 'Take a seat.' },
   shelf:     { name: 'Shelf',       w: 1, h: 1, cost: { plank: 5 },                        time: 20,  solid: true, desc: 'For show.' },
   planter:   { name: 'Planter',     w: 1, h: 1, cost: { wood: 4, fiber: 4 },               time: 15,  solid: true, desc: 'A pot of greenery.' },
   lamp:      { name: 'Lamp',        w: 1, h: 1, cost: { metal: 1, scrap: 2, cloth: 1 },    time: 30,  solid: true, light: 0xffd080, desc: 'A warm light.' },

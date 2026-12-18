@@ -1322,6 +1322,59 @@ export function generateTextures(scene) {
     ell(c, 30, 18, 6, 3, '#d8d0c0'); ell(c, 30, 17.5, 4, 1.8, '#8a6a4a'); c.fillStyle = lin(c, 0, 14, 0, 24, ['#6a7a8a', '#3a4654']); rrect(c, 80, 13, 7, 11, 2); c.fill(); ell(c, 83.5, 13, 3.5, 1.2, '#9aaabb'); stains(c, 10, 12, w - 20, 18, 3, '#3a2a1a', [0.15, 0.3], [3, 6]); });
   B('b_chair', 64, 64, (c, w, h) => { shadow(c, w / 2 + 3, h - 6, 15, 5, 0.5); legs(c, [17, 41], 36, h - 40, '#4a3420'); woodPlank(c, 16, 28, 32, 10, '#8a6a44'); c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(16, 37, 32, 2);
     for (const x of [17, 41]) { c.fillStyle = lin(c, x, 0, x + 6, 0, ['#7a5a38', '#4a3420']); c.fillRect(x, 6, 6, 30); } for (const y of [8, 16]) woodPlank(c, 17, y, 30, 5, '#7e5e3a'); });
+  // ---- turned versions (footprint 1x2) of the 2x1 furniture and stations: seen end-on, the long side runs away from the camera
+  const benchV = (c, w, h, top = '#8a6a44', leg = '#3e2c1c') => { shadow(c, w / 2 + 3, h - 6, w / 2 - 6, 10, 0.5);
+    for (const y of [40, h - 14]) legs(c, [12, w - 18], y, 14, leg);
+    c.fillStyle = lin(c, 0, h - 30, 0, h - 18, ['#5a4028', '#3e2c1a']); c.fillRect(8, h - 30, w - 16, 12);
+    for (let x = 8; x < w - 8.5; x += 6.6) woodPlank(c, x, 14, 6.2, h - 44, pick([top, shade(top, 8), shade(top, -8)]), true);
+    c.fillStyle = 'rgba(255,240,220,0.14)'; c.fillRect(8, 14, w - 16, 0.8); };
+  B('b_table_v', 64, 140, (c, w, h) => { benchV(c, w, h, '#9a7a50', '#4a3420');
+    ell(c, 30, 40, 6, 3, '#d8d0c0'); ell(c, 30, 39.5, 4, 1.8, '#8a6a4a'); c.fillStyle = lin(c, 0, 76, 0, 88, ['#6a7a8a', '#3a4654']); rrect(c, 34, 76, 7, 11, 2); c.fill(); ell(c, 37.5, 76, 3.5, 1.2, '#9aaabb'); stains(c, 12, 18, w - 24, h - 54, 3, '#3a2a1a', [0.15, 0.3], [3, 6]); });
+  B('b_workbench2_v', 64, 140, (c, w, h) => { drawBuildingTex(c, 'b_workbench_v', w, h);
+    c.fillStyle = lin(c, 0, 0, w, 0, ['#a8b0b8', '#6a7278']); c.fillRect(10, 16, w - 20, 30); c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(10, 16, w - 20, 0.8);
+    ell(c, 32, 80, 6, 6, '#5a6066'); ell(c, 32, 80, 4, 4, '#8a9096'); ell(c, 32, 80, 1.2, 1.2, '#2a2e32');
+    c.fillStyle = lin(c, 0, 60, 0, 76, ['#4a6a7a', '#2a3a44']); rrect(c, 38, 58, 12, 14, 2); c.fill(); c.fillStyle = '#3a3e42'; c.fillRect(42, 52, 4, 8);
+    for (let k = 0; k < 3; k++) { c.fillStyle = lin(c, 0, 92 - k * 2, 0, 95 - k * 2, ['#d0d8e0', '#8a949e']); c.fillRect(14 - k, 92 - k * 2.2, 18, 2.2); } });
+  B('b_sawmill_v', 64, 150, (c, w, h) => { benchV(c, w, h);
+    // log running along the bench, blade seen edge-on with its guard
+    c.fillStyle = lin(c, 14, 0, 28, 0, ['#9a7448', '#6a4a2c']); rrect(c, 14, 70, 12, h - 108, 4); c.fill(); ell(c, 20, h - 38, 6, 3, '#c8a070'); ell(c, 20, h - 38, 2.6, 1.4, '#9a7448');
+    c.fillStyle = lin(c, 0, 30, 0, 72, ['#e0e4e8', '#9aa0a6', '#5a6066']); rrect(c, 30, 30, 4, 40, 2); c.fill(); c.fillStyle = '#1e1e1e'; for (let y = 32; y < 68; y += 3) c.fillRect(29, y, 1, 1.4);
+    c.fillStyle = lin(c, 0, 22, 0, 46, ['#c89a2a', '#8a6a1a']); rrect(c, 28, 22, 8, 26, 3); c.fill();
+    for (let k = 0; k < 4; k++) woodPlank(c, 40 + k * 2, 66 + k * 2, 4, 40, pick(['#a07a4a', '#946e42']), true); speckle(c, 12, 30, 40, 50, 60, ['#d8b880', '#c8a870'], [0.4, 1]); });
+  B('b_tailor_v', 64, 140, (c, w, h) => { benchV(c, w, h);
+    for (let k = 0; k < 3; k++) { c.fillStyle = lin(c, 0, 0, w, 0, [pick(['#a89c80', '#8a8070', '#7a8a8a']), '#6a6050']); rrect(c, 12 + k * 3.4, 74 + k, 6, 26, 1.5); c.fill(); }
+    c.fillStyle = lin(c, 34, 0, 46, 0, ['#9a3a2a', '#5a1e14']); rrect(c, 36, 66, 9, 24, 4); c.fill(); ell(c, 40.5, 90, 4.5, 2, '#7a2a1e');
+    c.fillStyle = lin(c, 0, 16, 0, 44, ['#3a3e42', '#1a1e20']); rrect(c, 18, 18, 26, 24, 3); c.fill(); c.fillRect(20, 14, 22, 6); c.fillStyle = '#c8a84a'; c.fillRect(22, 30, 12, 1.4); ell(c, 40, 36, 2, 2, '#8a9096');
+    c.strokeStyle = '#9aa0a6'; c.lineWidth = 1; c.beginPath(); c.moveTo(20, 50); c.lineTo(30, 62); c.moveTo(30, 50); c.lineTo(21, 62); c.stroke(); });
+  const loomV = (c, w, h, adv) => { shadow(c, w / 2 + 3, h - 6, w / 2 - 6, 10, 0.5);
+    const fr = adv ? '#54382a' : '#7a5a38';
+    // two side frames (posts at the back and front), the cloth seen as a narrow band between them
+    for (const x of [12, w - 18]) { c.fillStyle = lin(c, x, 0, x + 6, 0, [shade(fr, 14), fr, shade(fr, -20)]); c.fillRect(x, 10, 6, h - 22); }
+    for (const y of [10, h - 18]) { c.fillStyle = lin(c, 0, y, 0, y + 8, adv ? ['#a8b0b8', '#5a6066'] : ['#9a7448', '#5a4028']); rrect(c, 8, y, w - 16, 8, 3); c.fill(); }
+    for (const y of [28, h - 46]) { c.fillStyle = lin(c, 0, y, 0, y + 5, ['#6a4a2c', '#3e2c1a']); c.fillRect(10, y, w - 20, 5); }
+    for (let x = 22; x < w - 22; x += 2.2) { c.strokeStyle = adv ? 'rgba(120,150,130,0.75)' : 'rgba(220,210,180,0.75)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x, 18); c.lineTo(x, h - 18); c.stroke(); }
+    const wc = adv ? ['#3a4a3a', '#46584a', '#2e3c30'] : ['#a89c80', '#9a8e74', '#b4a88c'];
+    for (let y = h - 60; y < h - 18; y += 1.6) { c.fillStyle = pick(wc); c.fillRect(22, y, w - 44, 1.4); }
+    c.fillStyle = adv ? '#8a949e' : '#8a6a44'; rrect(c, w / 2 - 2, h - 66, 4, 14, 1.5); c.fill();
+    ell(c, w - 10, h - 8, 4, 4, adv ? '#3a4a3a' : '#b4a88c'); };
+  B('b_loom_v', 64, 140, (c, w, h) => loomV(c, w, h, false));
+  B('b_loom2_v', 64, 140, (c, w, h) => loomV(c, w, h, true));
+  B('b_tanning_rack_v', 64, 140, (c, w, h) => { shadow(c, w / 2 + 3, h - 6, w / 2 - 6, 10, 0.5);
+    // frame and hide seen from the side, the tub in front
+    for (const y of [8, 70]) { c.fillStyle = lin(c, 0, 0, w, 0, ['#8a6a44', '#5a4028']); c.fillRect(14, y, 5, 14); c.fillRect(w - 19, y, 5, 14); }
+    for (const x of [14, w - 19]) woodPlank(c, x, 8, 5, 72, '#7a5a38', true);
+    c.fillStyle = lin(c, 0, 12, 0, 76, ['#b07a4a', '#8a5a34', '#6a4226']); c.beginPath(); c.moveTo(20, 14); c.quadraticCurveTo(32, 11, 44, 14); c.lineTo(44, 76); c.quadraticCurveTo(32, 79, 20, 76); c.closePath(); c.fill();
+    stains(c, 22, 16, 20, 56, 5, '#5a3418', [0.15, 0.3], [3, 6]);
+    c.strokeStyle = '#c8b48a'; c.lineWidth = 0.7; for (let k = 0; k < 8; k++) { const y = 18 + k * 7; c.beginPath(); c.moveTo(18, y); c.lineTo(21, y + 1); c.moveTo(46, y); c.lineTo(43, y + 1); c.stroke(); }
+    c.fillStyle = lin(c, 16, 0, 48, 0, ['#7a5a38', '#5a4028', '#3e2c1a']); c.beginPath(); c.moveTo(16, h - 40); c.lineTo(48, h - 40); c.lineTo(45, h - 12); c.lineTo(19, h - 12); c.fill();
+    c.fillStyle = '#3a3e42'; c.fillRect(16, h - 34, 32, 2); c.fillRect(18, h - 21, 28, 2);
+    ell(c, 32, h - 40, 16, 4, '#4a3420'); ell(c, 32, h - 40, 14, 3, '#4a3a22'); for (let k = 0; k < 5; k++) ell(c, rr(22, 42), h - 40 + rr(-1.5, 1.5), 2.4, 1, '#6a5038'); });
+  // chair facing sideways (mirrored for the other side) and seen from the back
+  B('b_chair_s', 64, 64, (c, w, h) => { shadow(c, w / 2 + 3, h - 6, 15, 5, 0.5); legs(c, [20, 38], 36, h - 40, '#4a3420');
+    for (let x = 20; x < 44; x += 6) woodPlank(c, x, 26, 5.6, 12, '#8a6a44', true); c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(20, 37, 24, 2);
+    c.fillStyle = lin(c, 0, 0, 0, 40, ['#7a5a38', '#4a3420']); c.fillRect(38, 6, 6, 32); c.fillStyle = 'rgba(255,240,220,0.15)'; c.fillRect(38, 6, 1, 30); });
+  B('b_chair_b', 64, 64, (c, w, h) => { shadow(c, w / 2 + 3, h - 6, 15, 5, 0.5); legs(c, [17, 41], 36, h - 40, '#4a3420'); woodPlank(c, 16, 30, 32, 6, '#7a5a38'); c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(16, 35, 32, 2);
+    for (const x of [17, 41]) { c.fillStyle = lin(c, x, 0, x + 6, 0, ['#6a4a2c', '#3e2c1c']); c.fillRect(x, 4, 6, 34); } for (const y of [10, 18, 26]) woodPlank(c, 17, y, 30, 6, '#6e5034'); c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(17, 10, 30, 22); });
   B('b_shelf', 64, 96, (c, w, h) => { shadow(c, w / 2 + 3, h - 5, 24, 5, 0.5); c.fillStyle = lin(c, 6, 0, w - 6, 0, ['#6a4a2c', '#4a3420']); c.fillRect(6, 6, w - 12, h - 10); c.fillStyle = '#241a10'; for (const y of [10, 38, 66]) c.fillRect(10, y, w - 20, 24);
     for (const y of [34, 62, 90]) woodPlank(c, 6, y - 2, w - 12, 4, '#9a7a50');
     const jar = (x, y, col, ww = 8, hh = 12) => { c.fillStyle = lin(c, x, 0, x + ww, 0, [shade(col, 20), col, shade(col, -30)]); rrect(c, x, y - hh, ww, hh, 1.5); c.fill(); c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x + 1.2, y - hh + 1.5, 1, hh - 3); };

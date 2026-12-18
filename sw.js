@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change so phones pick up the update.
-const VERSION = 'scrapstead-v10';
+const VERSION = 'scrapstead-v11';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css', 'lib/phaser.min.js',
   'src/main.js', 'src/world.js', 'src/ui.js', 'src/art.js', 'src/atmos.js', 'src/state.js',
