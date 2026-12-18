@@ -432,6 +432,7 @@ export class WorldScene extends Phaser.Scene {
   nextRot(def, rot) {
     if (def.floor) return rot;
     if (def.wall || def.door) return (rot + 1) % 2;
+    if (def.facing) return (rot + 1) % 4; // front, side, back, other side
     if (def.w === def.h) return rot === 0 ? 2 : 0;
     return (rot + 1) % 4;
   }
@@ -439,6 +440,7 @@ export class WorldScene extends Phaser.Scene {
     const def = BUILDINGS[type];
     if (def.floor) return def.tex || 'b_floor';
     if (def.garden) return 'b_garden' + (stage || 0);
+    if (def.facing) { const k = 'b_' + type + ['', '_s', '_b', '_s'][rot % 4]; return this.textures.exists(k) ? k : 'b_' + type; }
     const v = 'b_' + type + '_v';
     return rot % 2 && this.textures.exists(v) ? v : 'b_' + type;
   }
