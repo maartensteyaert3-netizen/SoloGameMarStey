@@ -2,15 +2,15 @@
 // falling leaves / dust. Purely visual: nothing here changes gameplay.
 import { R } from './art.js';
 
-export const DAY_MINUTES = 24; // one full day/night cycle in real minutes
+export const DAY_MINUTES = 32; // one full day/night cycle in real minutes (about 24 min of daylight, 8 of dusk/night/dawn)
 
-// 0..1 through the day. 0 = morning. Night is roughly 0.66..0.94.
+// 0..1 through the day. 0 = morning. Dusk starts around 0.76, full night is roughly 0.83..0.95.
 export function dayTime(now = Date.now()) { if (window.FORCE_TIME != null) return window.FORCE_TIME; return (now / (DAY_MINUTES * 60000)) % 1; }
 // How dark it is (0 day .. 1 deep night) and the overlay colour.
 export function darkness(t) {
   const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-  const night = ss(0.58, 0.68, t) * (1 - ss(0.92, 0.99, t));
-  const dusk = Math.max(0, 1 - Math.abs(t - 0.6) / 0.05) * 0.8 + Math.max(0, 1 - Math.abs(t - 0.955) / 0.035) * 0.5;
+  const night = ss(0.76, 0.83, t) * (1 - ss(0.95, 0.995, t));
+  const dusk = Math.max(0, 1 - Math.abs(t - 0.78) / 0.035) * 0.8 + Math.max(0, 1 - Math.abs(t - 0.972) / 0.025) * 0.5;
   return { night, dusk };
 }
 
